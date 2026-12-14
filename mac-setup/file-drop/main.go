@@ -192,6 +192,9 @@ func (s spool) prune(cutoff time.Time) {
 
 func openSpoolDir(dir string) (*os.Root, error) {
 	dir = filepath.Clean(dir)
+	if dir == "/" || dir == "." {
+		return nil, errors.New("-dir must be a dedicated directory")
+	}
 	info, err := os.Lstat(dir)
 	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
 		return nil, errors.New("-dir must not be a symlink")

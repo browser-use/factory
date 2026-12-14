@@ -72,6 +72,14 @@ for bad_value in '"leading' 'trailing"' '"'; do
     assert '^FAIL config: .*matching double quotes around RULES_FILE' "$output"
 done
 printf '%s\n' 'PASS config requires paired double quotes'
+for bad_value in 'AGENT_HOME=/' 'AGENT_HOME=~/' 'FILE_DROP_DIR=//'; do
+    grep -v "^${bad_value%%=*}=" "$temp/initial.conf" > "$MAC_SETUP_CONF"
+    printf '%s\n' "$bad_value" >> "$MAC_SETUP_CONF"
+    if output=$("$setup" check 1); then fail "accepted shared directory $bad_value"; fi
+    assert '^FAIL config: .*must be a dedicated directory' "$output"
+done
+cp "$temp/initial.conf" "$MAC_SETUP_CONF"
+printf '%s\n' 'PASS config rejects / and the home directory as private directories'
 
 for url in http://localhost http://LOCALHOST:8080/base http://127.0.0.1:8080 http://::1 'http://[::1]:8080/base' https://broker.example.com; do
     printf 'BROKER_URL=%s\n' "$url" > "$MAC_SETUP_CONF"

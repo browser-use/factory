@@ -87,6 +87,13 @@ load_config() {
     done
     config_error='AGENT_HOME, BUILD_TART_HOME, and BUILD_SOURCE_TART_HOME must be nonempty.'
     [[ -n $AGENT_HOME && -n $BUILD_TART_HOME && -n $BUILD_SOURCE_TART_HOME ]] || return 1
+    # Setup makes these owner-only (chmod 700): never a shared root.
+    for key in AGENT_HOME FILE_DROP_DIR; do
+        config_error="$key must be a dedicated directory, not / or the home directory."
+        local dir=${!key:-}
+        while [[ $dir == */ && $dir != / ]]; do dir=${dir%/}; done
+        [[ -z ${!key:-} || ( $dir != / && $dir != "${HOME%/}" ) ]] || return 1
+    done
     config_error='BROKER_URL must be an HTTP(S) base URL and BROKER_CHECK_PATH must start with /.'
     local url_pattern='^https?://[^/[:space:]?#@]+(/[^[:space:]?#]*)?$'
     [[ ( -z ${BROKER_URL:-} || ( $BROKER_URL =~ $url_pattern && $BROKER_URL != *\"* && $BROKER_URL != *\\* ) ) &&
