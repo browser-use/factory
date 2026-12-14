@@ -52,4 +52,4 @@ Front desk turns each ask into a task with a brief and starts a worker; the work
 
 ---
 
-[Agent guide](skills/factory/SKILL.md) · [Install guide](skills/factory/references/install.md) · [Releases](https://github.com/browser-use/factory/releases) · [MIT License](LICENSE)
+[Docs](https://browser-use.github.io/factory) · [Agent guide](skills/factory/SKILL.md) · [Install guide](skills/factory/references/install.md) · [Releases](https://github.com/browser-use/factory/releases) · [MIT License](LICENSE)

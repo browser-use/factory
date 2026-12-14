@@ -1,0 +1,58 @@
+name: Docs
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+    paths: ['docs/**', '.github/workflows/docs.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: Pages match the code they describe
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'docs-checked')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node check.mjs $(git diff --name-only "$BASE"...HEAD)
+      - name: Every page has a diagram
+        if: github.event_name != 'pull_request'
+        run: node check.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx blume build
+      - run: npx blume validate
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: docs/dist
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
