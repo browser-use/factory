@@ -20,7 +20,7 @@ connectors: []
 4. `setup.sh handback` and enrol that sha256 on the broker.
 5. If the rules file also supplies the agent instructions, `setup.sh run 12` first; then `setup.sh run`.
 6. `setup.sh run` again must say `0 changed`.
-7. `setup.sh reboot-test`, then, untouched, `setup.sh check` over SSH after the restart.
+7. `setup.sh reboot-test`, then, untouched, `setup.sh check` over SSH after the restart (`sudo -v` first if sudo needs a password).
 
 ## The twelve steps
 1. login: automatic login, FileVault off and a GUI session.
