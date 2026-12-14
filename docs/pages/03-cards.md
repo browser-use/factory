@@ -22,7 +22,7 @@ frontdesk-service cards    # what is waiting on people
 
 ## The ledger
 
-Each approval is one line: who approved (as the gate verified them), their answer (the button they pressed, or their own words when they told a Front desk directly), what it covers, and the card it answers, if any. A Front desk can also record an approval a person gave it directly. Acting on a one-time approval adds a `used` line, so it can't be spent twice. A standing approval covers a kind of step under its listed conditions: it is checked with `ledger match` and never spent. Only an approval from a passkey card carries the gate's signature.
+Each approval is one line: who approved (as the gate verified them), the answer recorded for them (such as Approve, a choice, or a quote), what it covers, and the card it answers, if any. A Front desk can also record an approval a person gave it directly. Acting on a one-time approval adds a `used` line, so it can't be spent twice. A standing approval covers a kind of step under its listed conditions: it is checked with `ledger match` and never spent. Only an approval from a passkey card carries the gate's signature.
 
 ```sh
 frontdesk-service ledger match --scope '<json>'   # is there an approval for this?
