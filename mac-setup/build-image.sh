@@ -46,9 +46,11 @@ if [[ "$jhome" != "$BUILD_SOURCE_TART_HOME" && ! -e $jhome/cache && -d $BUILD_SO
 fi
 st() { TART_HOME="$BUILD_SOURCE_TART_HOME" tart "$@"; }
 export TART_HOME="$jhome"
-state=$(st list | awk -v n="$xsrc" '$1 == "local" && $2 == n { print $NF }')
+images=$(st list)
+state=$(awk -v n="$xsrc" '$1 == "local" && $2 == n { print $NF }' <<<"$images")
 [ "$state" = running ] || { echo "STOP: $xsrc is ${state:-not a local VM}; it must be running to copy Xcode from it"; exit 1; }
-if tart list --quiet | grep -Fx -- "$new" >/dev/null; then echo "STOP: $new exists (an earlier run's copy); look at it, then tart delete $new"; exit 1; fi
+images=$(tart list --quiet)
+if grep -Fxq -- "$new" <<<"$images"; then echo "STOP: $new exists (an earlier run's copy); look at it, then tart delete $new"; exit 1; fi
 
 started=""
 cloned=""
@@ -95,7 +97,7 @@ done
 tart exec "$new" sw_vers -productVersion
 
 echo "== 2 Xcode from $xsrc"
-st exec "$xsrc" /bin/bash -c 'test -d /Applications/Xcode.app && /usr/bin/xcodebuild -version | head -1'
+st exec "$xsrc" /bin/bash -c 'set -o pipefail; test -d /Applications/Xcode.app && /usr/bin/xcodebuild -version | head -1'
 # the stream comes from a used VM, so it is unpacked as the normal user into an empty staging folder, must hold
 # exactly Xcode.app, and must verify as Apple's unmodified Xcode after each step below; only then does root move it
 # to /Applications. A failed check names the stage and the files codesign reports.
@@ -116,22 +118,24 @@ tart exec "$new" /bin/bash -c 'spctl --assess --type execute --verbose=2 /Applic
 echo "== 3 prepare"
 tart exec "$new" /bin/bash -c 'set -e; sudo -n xcode-select -s /Applications/Xcode.app; sudo -n xcodebuild -license accept; sudo -n xcodebuild -runFirstLaunch; sudo -n pmset -a sleep 0 displaysleep 0 || true'
 tart exec "$new" xcodebuild -version
-tart exec "$new" /bin/bash -c 'swift --version 2>&1 | head -1'
+tart exec "$new" /bin/bash -c 'set -o pipefail; swift --version 2>&1 | head -1'
 tart exec "$new" /bin/bash -c 'xcrun --find appintentsmetadataprocessor && xcrun --find notarytool && xcrun --find stapler'
 # the iOS simulator runtime, from Apple, for run jobs that build and test iOS apps (a few GB, downloaded once per image)
 tart exec "$new" /bin/bash -c 'set -o pipefail; xcodebuild -downloadPlatform iOS 2>&1 | tail -3' || { echo "STOP: the iOS simulator runtime download failed"; exit 1; }
-tart exec "$new" /bin/bash -c 'xcrun simctl list runtimes available | grep -E "^iOS "' || { echo "STOP: no available iOS simulator runtime in the image"; exit 1; }
+tart exec "$new" /bin/bash -c 'set -o pipefail; xcrun simctl list runtimes available | grep -E "^iOS "' || { echo "STOP: no available iOS simulator runtime in the image"; exit 1; }
 tart exec "$new" /bin/bash -c 'echo "iPhone simulators: $(xcrun simctl list devices available | grep -c iPhone)"'
 vm_stop || { echo "STOP: the VM did not shut down cleanly; the image is not used"; exit 1; }
 
 echo "== 4 swap"
-if tart list --quiet | grep -Fx -- "$image" >/dev/null; then
-	if tart list --quiet | grep -Fx -- "$prev" >/dev/null; then tart delete "$prev"; fi
+images=$(tart list --quiet)
+if grep -Fxq -- "$image" <<<"$images"; then
+	if grep -Fxq -- "$prev" <<<"$images"; then tart delete "$prev"; fi
 	tart rename "$image" "$prev"
 	echo "kept the old image as $prev"
 fi
 if ! tart rename "$new" "$image"; then
-	if tart list --quiet | grep -Fx -- "$prev" >/dev/null && ! tart list --quiet | grep -Fx -- "$image" >/dev/null; then
+	images=$(tart list --quiet)
+	if grep -Fxq -- "$prev" <<<"$images" && ! grep -Fxq -- "$image" <<<"$images"; then
 		tart rename "$prev" "$image" && echo "put the old image back as $image"
 	fi
 	exit 1

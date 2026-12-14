@@ -101,6 +101,7 @@ fi
 
 BIN_DIR=$HOME/.local/bin
 config_dir=$HOME/.config/factory-mac
+tools_restart_marker=$config_dir/tools-restart-pending
 tart_app=$HOME/Applications/tart.app
 ssh_config=/etc/ssh/sshd_config
 ssh_dropin=$ssh_config.d/00-key-only.conf

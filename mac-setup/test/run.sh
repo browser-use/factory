@@ -65,6 +65,26 @@ assert '^PERSON 2 grants: .*Accessibility and Screen Recording.*Example Tools.ap
 [[ ! -e $temp/evaluated ]] || fail 'config executed a shell substitution'
 printf '%s\n' 'PASS config rejects malformed and unknown keys and preserves literal shell syntax'
 
+for bad_value in '"leading' 'trailing"' '"'; do
+    cp "$temp/initial.conf" "$MAC_SETUP_CONF"
+    printf 'RULES_FILE=%s\n' "$bad_value" >> "$MAC_SETUP_CONF"
+    if output=$("$setup" check 1); then fail "accepted unmatched quotes in $bad_value"; fi
+    assert '^FAIL config: .*matching double quotes around RULES_FILE' "$output"
+done
+printf '%s\n' 'PASS config requires paired double quotes'
+
+for url in http://localhost http://LOCALHOST:8080/base http://127.0.0.1:8080 http://::1 'http://[::1]:8080/base' https://broker.example.com; do
+    printf 'BROKER_URL=%s\n' "$url" > "$MAC_SETUP_CONF"
+    output=$("$setup" check 1) || [[ $? == 1 ]]
+    assert '^PERSON 1 login:' "$output"
+done
+for url in http://broker.example.com http://127.0.0.2 http://localhost.example.com http://127.0.0.1.example.com 'http://[::2]:8080' 'http://[::1]example.com'; do
+    printf 'BROKER_URL=%s\n' "$url" > "$MAC_SETUP_CONF"
+    if output=$("$setup" check 1); then fail "accepted HTTP broker URL $url"; fi
+    assert '^FAIL config: BROKER_URL requires HTTPS' "$output"
+done
+printf '%s\n' 'PASS config allows HTTP brokers only on loopback'
+
 cp "$temp/initial.conf" "$MAC_SETUP_CONF"
 touch "$STUB_STATE/gui" "$STUB_STATE/xcode" "$STUB_STATE/slow-bootout"
 printf '%s\n' example-build > "$STUB_STATE/tart-images"
@@ -167,6 +187,15 @@ printf '%s\n' "$original" > "$STUB_STATE/sshd_config"
 rm "$STUB_STATE/ssh/00-key-only.conf"
 printf '%s\n' 'PASS SSH check rejects Match Address in main, drop-in, and included configs fails closed on quoted Includes, and accepts commented directives'
 
+mv "$STUB_STATE/ssh" "$STUB_STATE/ssh.saved"
+output=$("$setup" run 3) || fail "$output"
+assert '^PASS 3 ssh:' "$output"
+[[ $(stat -c '%a' "$STUB_STATE/ssh") == 755 ]] || fail 'new SSH drop-in directory was not mode 0755'
+grep -Fxq 'sudo -n mkdir -p -m 755 /etc/ssh/sshd_config.d' "$STUB_STATE/argv" || fail 'SSH directory was not created via sudo'
+rm -r "$STUB_STATE/ssh"
+mv "$STUB_STATE/ssh.saved" "$STUB_STATE/ssh"
+printf '%s\n' 'PASS SSH creates a missing drop-in directory via sudo'
+
 image_builder=$repo/build-image.sh
 printf -v digest '%064d' 0
 base=ghcr.io/cirruslabs/macos-test-base@sha256:$digest
@@ -181,6 +210,55 @@ assert '^STOP: the Xcode source must be separate from job VMs and build images$'
 cp "$temp/default-prefix.conf" "$MAC_SETUP_CONF"
 printf '%s\n' 'PASS image builder rejects default and configured job prefixes and build image names'
 
+mkdir "$temp/image-bin"
+cat > "$temp/image-bin/tart" <<'TART'
+#!/bin/bash
+printf '%s\n' "$*" >> "$STUB_STATE/image-argv"
+case $1 in
+    list)
+        if [[ ${2:-} != --quiet ]]; then
+            printf '%s\n' 'local xcode-source running'
+        elif [[ -f $STUB_STATE/image-cloned ]]; then
+            printf '%s\n' example-build
+            exit 1
+        elif [[ $IMAGE_FAILURE == initial-list ]]; then
+            exit 1
+        fi
+        ;;
+    clone) touch "$STUB_STATE/image-cloned" ;;
+    run)
+        trap 'exit 0' TERM
+        printf '%s\n' "$$" > "$STUB_STATE/image-pid"
+        while :; do sleep 0.1; done
+        ;;
+    stop) kill -TERM "$(cat "$STUB_STATE/image-pid")" ;;
+    exec)
+        if [[ ${5:-} == *'/usr/bin/xcodebuild -version'* && $IMAGE_FAILURE == guest-version ]]; then
+            cmd=${5//test -d \/Applications\/Xcode.app/true}
+            cmd=${cmd//\/usr\/bin\/xcodebuild/xcodebuild}
+            /bin/bash -c 'xcodebuild() { printf "%s\n" "partial version"; return 1; }; '"$cmd"
+        fi
+        ;;
+esac
+TART
+chmod +x "$temp/image-bin/tart"
+for failure in initial-list guest-version swap-list; do
+    : > "$STUB_STATE/image-argv"
+    rm -f "$STUB_STATE/image-cloned"
+    if output=$(IMAGE_FAILURE=$failure PATH="$temp/image-bin:$PATH" "$image_builder" "$base" xcode-source); then
+        fail "image build accepted $failure"
+    fi
+    image_argv=$(cat "$STUB_STATE/image-argv")
+    case $failure in
+        initial-list) [[ $image_argv != *'clone '* ]] || fail 'cloned after a listing failure' ;;
+        guest-version) [[ $output != *'== 3 prepare'* && $output == *'partial version'* ]] || fail 'continued after guest xcodebuild failed' ;;
+        swap-list) [[ $output == *'== 4 swap'* && $image_argv != *'rename '* ]] || fail 'swapped after a listing failure' ;;
+    esac
+done
+printf '%s\n' 'PASS image builder stops on failed Tart listings and failed guest pipelines'
+assert 'Run inside the new image VM by build-image[.]sh' "$(head -n 2 "$repo/clear-xattrs.sh")"
+printf '%s\n' 'PASS clear-xattrs names build-image.sh'
+
 # Step 7 needs its instructions file before step 12. Use separate files to
 # exercise the rules installation during the full run.
 printf '%s\n' 'Bootstrap instructions.' > "$HOME/instructions.txt"
@@ -191,6 +269,87 @@ assert '^8 changed$' "$output"
 output=$("$setup" run </dev/null) || fail "$output"
 assert '^0 changed$' "$output"
 printf '%s\n' 'PASS second run reports 0 changed without reading an enrolment token'
+
+marker=$HOME/.config/factory-mac/tools-restart-pending
+domain=gui/$(id -u)/com.example.test
+for name in codex-code-mode-host codex crosstalk; do
+    # Repair a binary without changing the configured pins or rendered plists.
+    printf '\n# local modification\n' >> "$HOME/.local/bin/$name"
+    output=$("$setup" run 4) || fail "$output"
+    assert '^PASS 4 tools:' "$output"
+    [[ -f $marker ]] || fail "missing restart marker after replacing $name"
+    if output=$("$setup" check 7); then fail "step 7 accepted pending restart after replacing $name"; fi
+    assert '^FAIL 7 jobs: Installed agent tools changed' "$output"
+    lines=$(wc -l < "$STUB_STATE/argv")
+    output=$("$setup" run 7) || fail "$output"
+    assert '^PASS 7 jobs:' "$output"
+    restarts=$(tail -n "+$((lines + 1))" "$STUB_STATE/argv")
+    for job in app-server agent; do
+        grep -Fxq "launchctl kickstart -k $domain.$job" <<<"$restarts" || fail "$job was not restarted"
+    done
+    [[ $restarts != *'launchctl bootout'* && ! -e $marker ]] || fail 'tool restart unloaded a job or left its marker'
+done
+printf '%s\n' 'PASS replacing an agent tool kickstarts both jobs and clears the marker'
+
+cp "$MAC_SETUP_CONF" "$temp/unpinned-jq.conf"
+printf 'JQ_SHA256=\n' >> "$MAC_SETUP_CONF"
+if output=$("$setup" check 4); then fail 'PATH jq satisfied an explicitly empty pin'; fi
+assert '^FAIL 4 tools: jq is missing or does not match JQ_SHA256' "$output"
+cp "$temp/unpinned-jq.conf" "$MAC_SETUP_CONF"
+add_pin JQ "$(command -v jq)"
+if output=$("$setup" check 4); then fail 'PATH jq satisfied a configured pin'; fi
+assert '^FAIL 4 tools: jq is missing or does not match JQ_SHA256' "$output"
+output=$("$setup" run 4) || fail "$output"
+assert '^PASS 4 tools:' "$output"
+[[ ! -e $marker && -x $HOME/.local/bin/jq ]] || fail 'jq install was missing or marked agent tools for restart'
+cp "$temp/unpinned-jq.conf" "$MAC_SETUP_CONF"
+printf '%s\n' 'PASS jq uses PATH only when its pin is unset'
+
+tart_app=$HOME/Applications/tart.app
+tart_record=$HOME/.config/factory-mac/tart.pin
+printf '\n# previous Tart\n' >> "$tart_app/Contents/MacOS/tart"
+cp "$tart_app/Contents/MacOS/tart" "$temp/previous-tart"
+mv "$tart_record" "$temp/tart.pin"
+mkdir "$tart_record"
+if output=$("$setup" run 4); then fail 'Tart install passed with an unwritable record destination'; fi
+assert '^FAIL 4 tools: tart.app' "$output"
+cmp -s "$temp/previous-tart" "$tart_app/Contents/MacOS/tart" || fail 'Tart install did not restore the previous app'
+rmdir "$tart_record"
+mv "$temp/tart.pin" "$tart_record"
+output=$("$setup" run 4) || fail "$output"
+assert '^PASS 4 tools:' "$output"
+printf '%s\n' 'PASS Tart restores the previous app when writing its pin fails'
+
+agent_home="$HOME/agent & state"
+for directory in "$agent_home" "$agent_home/logs" "$agent_home/work" "$agent_home/run"; do
+    chmod 755 "$directory"
+    if output=$("$setup" check 7); then fail "step 7 accepted loose permissions on $directory"; fi
+    assert '^FAIL 7 jobs: .*mode 0700' "$output"
+    output=$("$setup" run 7) || fail "$output"
+    [[ $(stat -c '%a' "$directory") == 700 ]] || fail "step 7 did not repair $directory"
+    mv "$directory" "$directory.saved"
+    ln -s "$directory.saved" "$directory"
+    if output=$("$setup" run 7); then fail "step 7 accepted a symlink at $directory"; fi
+    assert '^FAIL 7 jobs: .*cannot be symlinks' "$output"
+    rm "$directory"
+    mv "$directory.saved" "$directory"
+done
+printf '%s\n' 'PASS step 7 repairs loose permissions and rejects symlinked agent directories'
+
+codex_config=$HOME/.codex/config.toml
+cp "$codex_config" "$temp/codex.conf"
+for entry in 'mcp_servers.ui_harness.command = "custom"' 'mcp_servers = { ui_harness = { command = "custom" } }' \
+    '[mcp_servers."ui_harness"]' $'[mcp_servers.ui_harness]\ncommand = "custom"\nargs = ["mcp"]'; do
+    printf '%s\n' "$entry" > "$codex_config"
+    if output=$("$setup" run 9); then fail "step 9 accepted $entry"; fi
+    assert '^FAIL 9 ui-harness: Fix the existing ui_harness entry' "$output"
+    [[ $(cat "$codex_config") == "$entry" ]] || fail 'step 9 modified the existing entry'
+done
+sed 's|/ui-harness"$|/ui-harness" # keep this comment|' "$temp/codex.conf" > "$codex_config"
+output=$("$setup" run 9) || fail "$output"
+assert '^PASS 9 ui-harness:' "$output"
+assert '^0 changed$' "$output"
+printf '%s\n' 'PASS ui-harness preserves conflicting entries and accepts an inline command comment'
 
 ln -s "$repo/test/stubs/launchctl" "$HOME/.local/bin/launchctl"
 for wrapper in agent-codex codex-app-server; do
@@ -220,6 +379,34 @@ if output=$("$setup" check 10); then fail 'insecure connection state accepted'; 
 assert '^FAIL 10 file-drop: .*mode 0600' "$output"
 chmod 600 "$HOME/.local/state/execonnect/state.json"
 printf '%s\n' 'PASS connection starts and restarts under a private socket parent and check rejects loose runtime and state permissions'
+
+chmod 755 "$HOME/drop"
+if output=$("$setup" check 10); then fail 'step 10 accepted loose spool permissions'; fi
+assert '^FAIL 10 file-drop: FILE_DROP_DIR must be mode 0700' "$output"
+output=$("$setup" run 10 </dev/null) || fail "$output"
+[[ $(stat -c '%a' "$HOME/drop") == 700 ]] || fail 'step 10 did not repair spool permissions'
+mv "$HOME/drop" "$HOME/drop.saved"
+ln -s "$HOME/drop.saved" "$HOME/drop"
+if output=$("$setup" run 10 </dev/null); then fail 'step 10 accepted a symlinked spool directory'; fi
+assert '^FAIL 10 file-drop: .*cannot be a symlink' "$output"
+rm "$HOME/drop"
+mv "$HOME/drop.saved" "$HOME/drop"
+printf '%s\n' 'PASS step 10 repairs loose spool permissions and rejects symlinks'
+
+rules_source=$temp/instructions
+(
+    # Capture the parent and destination without writing outside the test directory.
+    # shellcheck source=mac-setup/lib/common.sh
+    . "$repo/lib/common.sh"
+    # shellcheck source=mac-setup/lib/options.sh
+    . "$repo/lib/options.sh"
+    hash=$(sha256 "$rules_source") || exit 1
+    RULES_FILE=/rules RULES_SRC=$rules_source RULES_SHA256=$hash
+    mkdir() { [[ $* == '-p /' ]]; }
+    atomic_copy() { [[ $2 == /rules && $3 == 600 ]]; }
+    apply_rules
+) || fail 'step 12 did not use / as the parent of /rules'
+printf '%s\n' 'PASS rules installation uses the root directory as the parent of /rules'
 
 "$setup" reboot-test --yes >/dev/null
 [[ -f $STUB_STATE/shutdown && -s $HOME/.config/factory-mac/pre-reboot.txt ]] || fail 'reboot summary or shutdown missing'

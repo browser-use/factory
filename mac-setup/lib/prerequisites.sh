@@ -104,6 +104,7 @@ apply_ssh() (
     [[ -s $HOME/.ssh/authorized_keys ]] || return 1
     ssh_check_config || return 1
     sudo -n sshd -T > /dev/null || return 1
+    sudo -n mkdir -p -m 755 "${ssh_dropin%/*}" || return 1
     backup=$(mktemp "${TMPDIR:-/tmp}/factory-mac-sshd.XXXXXX") || return 1
     staging=''
     # Invoked by the EXIT trap.
@@ -145,7 +146,7 @@ check_xcode() {
 
 tool_matches() {
     local name=$1 prefix=$2 key=${2}_SHA256
-    if [[ $prefix == JQ && ( ! -e $BIN_DIR/jq || -z ${JQ_SHA256:-} ) ]] && command -v jq >/dev/null; then return 0; fi
+    if [[ $prefix == JQ && ! ${JQ_SHA256+x} ]] && command -v jq >/dev/null; then return 0; fi
     [[ -x $BIN_DIR/$name ]] && matches_pin "$BIN_DIR/$name" "${!key:-}"
 }
 
@@ -184,13 +185,18 @@ check_tools() {
 }
 
 install_tart() (
-    local stage record
+    local stage record installed=0 done=0
     stage=$(mktemp -d "$HOME/Applications/.factory-tart.XXXXXX") || return 1
     # Keep the backup if restoring it fails.
     # shellcheck disable=SC2317
     cleanup_tart() {
-        if [[ ! -e $tart_app && -d $stage/previous.app ]]; then
-            mv "$stage/previous.app" "$tart_app" || return 1
+        if [[ $done == 0 ]]; then
+            if [[ $installed == 1 ]]; then
+                mv "$tart_app" "$stage/failed.app" || return 1
+            fi
+            if [[ -e $stage/previous.app || -L $stage/previous.app ]]; then
+                mv "$stage/previous.app" "$tart_app" || return 1
+            fi
         fi
         rm -rf "$stage"
     }
@@ -199,9 +205,11 @@ install_tart() (
         tar -xzf "$stage/tart.tar.gz" -C "$stage" tart.app &&
         record=$(tart_pin "$stage/tart.app") || return 1
     if [[ -e $tart_app || -L $tart_app ]]; then mv "$tart_app" "$stage/previous.app" || return 1; fi
-    mv "$stage/tart.app" "$tart_app" &&
-        printf '%s\n' "$record" > "$stage/tart.pin" &&
-        atomic_copy "$stage/tart.pin" "$config_dir/tart.pin" 600
+    mv "$stage/tart.app" "$tart_app" || return 1
+    installed=1
+    printf '%s\n' "$record" > "$stage/tart.pin" &&
+        atomic_copy "$stage/tart.pin" "$config_dir/tart.pin" 600 || return 1
+    done=1
 )
 
 apply_tools() (
@@ -232,7 +240,15 @@ apply_tools() (
     done
     # Install the host first so a new Codex never starts before its companion is available.
     for name in codex-code-mode-host codex crosstalk jq ui-harness; do
-        if [[ -f $stage/$name ]]; then atomic_copy "$stage/$name" "$BIN_DIR/$name" 755 || return 1; fi
+        [[ -f $stage/$name ]] || continue
+        case $name in
+            codex-code-mode-host|codex|crosstalk)
+                # Record the pending restart before replacing a binary so a partial install is covered.
+                mkdir -p "$config_dir" &&
+                    atomic_copy /dev/null "$tools_restart_marker" 600 || return 1
+                ;;
+        esac
+        atomic_copy "$stage/$name" "$BIN_DIR/$name" 755 || return 1
     done
 )
 

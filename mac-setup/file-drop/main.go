@@ -190,6 +190,29 @@ func (s spool) prune(cutoff time.Time) {
 	}
 }
 
+func openSpoolDir(dir string) (*os.Root, error) {
+	dir = filepath.Clean(dir)
+	info, err := os.Lstat(dir)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return nil, errors.New("-dir must not be a symlink")
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := root.Chmod(".", 0o700); err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	return root, nil
+}
+
 func main() {
 	dir := flag.String("dir", "", "absolute path to a dedicated file-drop directory")
 	listen := flag.String("listen", "", "IPv4 loopback address (127.0.0.1:PORT)")
@@ -211,10 +234,7 @@ func main() {
 			log.Fatal("-prefixes must contain comma-separated key prefixes")
 		}
 	}
-	if err := os.MkdirAll(*dir, 0o700); err != nil {
-		log.Fatal(err)
-	}
-	root, err := os.OpenRoot(*dir)
+	root, err := openSpoolDir(*dir)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -3,14 +3,23 @@
 # Settings and diagnostics shared with setup.sh.
 # shellcheck disable=SC2034,SC2154
 
+dir_symlink() {
+    local path=$1
+    while [[ $path == */ || $path == */. ]]; do
+        path=${path%/}
+        path=${path%/.}
+    done
+    [[ -L $path ]]
+}
+
 private_dir() {
     local wrong
-    [[ -d $1 && ! -L $1 ]] || return 1
+    [[ -d $1 ]] && ! dir_symlink "$1" || return 1
     wrong=$(find "$1" -maxdepth 0 ! -perm 0700 -print) && [[ -z $wrong ]]
 }
 
 make_private_dir() {
-    [[ ! -L $1 ]] && mkdir -p "$1" && chmod 700 "$1"
+    ! dir_symlink "$1" && mkdir -p "$1" && chmod 700 "$1"
 }
 
 plist_matches() {
@@ -92,8 +101,11 @@ jobs_configured() {
 
 check_jobs() {
     jobs_configured || return 1
-    detail='Agent wrappers, agent.env, LaunchAgents or the private socket directory need setup.'
-    agent_files_match && private_dir "$AGENT_HOME/run" &&
+    detail='Installed agent tools changed. Run step 7 to restart both LaunchAgents.'
+    [[ ! -e $tools_restart_marker ]] || return 1
+    detail='Agent wrappers, agent.env, LaunchAgents or private AGENT_HOME directories need setup. AGENT_HOME, logs, work, and run must be mode 0700 and cannot be symlinks.'
+    agent_files_match && private_dir "$AGENT_HOME" && private_dir "$AGENT_HOME/logs" &&
+        private_dir "$AGENT_HOME/work" && private_dir "$AGENT_HOME/run" &&
         plist_matches app-server && plist_matches agent || return 1
     detail='The app-server socket or a running LaunchAgent is missing. See the logs in AGENT_HOME/logs.'
     app_ready && job_running agent || return 1
@@ -107,16 +119,18 @@ apply_jobs() (
     jobs_configured || return 1
     stage=$(mktemp -d "${TMPDIR:-/tmp}/factory-mac-jobs.XXXXXX") || return 1
     trap 'rm -rf "$stage"' EXIT
-    mkdir -p "$BIN_DIR" "$config_dir" "$AGENT_HOME/work" &&
-        make_private_dir "$AGENT_HOME/logs" && make_private_dir "$AGENT_HOME/run" || return 1
-    if ! agent_files_match || ! plist_matches app-server || ! app_ready; then restart=1; fi
-    if [[ $restart == 1 ]]; then
+    mkdir -p "$BIN_DIR" "$config_dir" && make_private_dir "$AGENT_HOME" &&
+        make_private_dir "$AGENT_HOME/logs" && make_private_dir "$AGENT_HOME/work" &&
+        make_private_dir "$AGENT_HOME/run" || return 1
+    if ! agent_files_match; then
         for name in agent-env codex-app-server agent-codex; do
             atomic_copy "$setup_dir/bin/$name" "$BIN_DIR/$name" 755 || return 1
         done
         agent_env > "$stage/agent.env" &&
             atomic_copy "$stage/agent.env" "$config_dir/agent.env" 600 || return 1
+        restart=1
     fi
+    if [[ -e $tools_restart_marker ]] || ! plist_matches app-server || ! app_ready; then restart=1; fi
     if agent_log_unauthorized; then
         # Retain the failed session's log and reopen it under the fresh job.
         if launchctl print "$gui_domain/$LABEL_PREFIX.agent" >/dev/null 2>&1; then
@@ -128,5 +142,6 @@ apply_jobs() (
             mv -f "$AGENT_HOME/logs/agent.log" "$old_log" || return 1
     fi
     install_job app-server "$restart" && wait_ready app_ready &&
-        install_job agent "$restart" && wait_ready job_running agent
+        install_job agent "$restart" && wait_ready job_running agent &&
+        rm -f "$tools_restart_marker"
 )

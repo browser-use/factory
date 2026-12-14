@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run inside the new image VM by make-image.sh, on the staged copy of Xcode.app: removes every extended attribute
+# Run inside the new image VM by build-image.sh, on the staged copy of Xcode.app: removes every extended attribute
 # except a code signature (the exact com.apple.cs.* names a signed file that is not Mach-O keeps its signature in),
 # and keeps one of those only on a file that codesign verifies on its own against Apple's anchor, and only if taking
 # that attribute away breaks the verification (so the signature uses it). Prints counts only.

@@ -10,6 +10,47 @@ import (
 	"time"
 )
 
+func TestOpenSpoolDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "spool")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := dir + "-link"
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{link, link + "/", link + "/."} {
+		if root, err := openSpoolDir(name); err == nil {
+			_ = root.Close()
+			t.Fatalf("accepted a symlink: %s", name)
+		}
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("changed the symlink target mode to %o", info.Mode().Perm())
+	}
+	for _, name := range []string{dir, dir + "-new"} {
+		root, err := openSpoolDir(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = root.Close()
+		info, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o700 {
+			t.Errorf("%s has mode %o, want 0700", name, info.Mode().Perm())
+		}
+	}
+}
+
 func TestFileDrop(t *testing.T) {
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)

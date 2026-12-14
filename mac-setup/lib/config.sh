@@ -55,7 +55,9 @@ load_config() {
         [[ $seen != *" $key "* ]] || return 1
         seen="$seen$key "
         value=${trimmed#*=}
-        if [[ $value == \"*\" ]]; then
+        if [[ $value == \"* || $value == *\" ]]; then
+            config_error="$config_path line $number must use matching double quotes around $key."
+            [[ $value == \"*\" ]] || return 1
             value=${value:1:${#value}-2}
         fi
         # Match the literal prefixes before expanding them.
@@ -89,6 +91,15 @@ load_config() {
     local url_pattern='^https?://[^/[:space:]?#@]+(/[^[:space:]?#]*)?$'
     [[ ( -z ${BROKER_URL:-} || ( $BROKER_URL =~ $url_pattern && $BROKER_URL != *\"* && $BROKER_URL != *\\* ) ) &&
         $BROKER_CHECK_PATH == /* ]] || return 1
+    if [[ ${BROKER_URL:-} == http://* ]]; then
+        local loopback_url='^http://((127[.]0[.]0[.]1|[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\[::1\])(:[0-9]+)?|::1)(/|$)'
+        config_error='BROKER_URL requires HTTPS except for HTTP on 127.0.0.1, ::1, or localhost.'
+        [[ $BROKER_URL =~ $loopback_url ]] || return 1
+        # HTTP clients require brackets around an IPv6 address in a URL.
+        case $BROKER_URL in
+            http://::1|http://::1/*) BROKER_URL="http://[::1]${BROKER_URL#http://::1}" ;;
+        esac
+    fi
     config_error='Set BROKER_HEADER_NAME and BROKER_HEADER_ITEM together. Use letters, digits, underscores or hyphens in the header name.'
     if [[ -n ${BROKER_HEADER_NAME:-}${BROKER_HEADER_PREFIX:-}${BROKER_HEADER_ITEM:-} ]]; then
         [[ ${BROKER_HEADER_NAME:-} =~ ^[A-Za-z0-9_-]+$ && -n ${BROKER_HEADER_ITEM:-} ]] || return 1

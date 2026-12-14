@@ -83,19 +83,36 @@ apply_guard() {
 
 ui_config() {
     local command
-    [[ -f $codex_config ]] && command=$(toml_quote "$BIN_DIR/ui-harness") || return 1
+    [[ -e $codex_config || -L $codex_config ]] || return 1
+    [[ -f $codex_config && -r $codex_config ]] && command=$(toml_quote "$BIN_DIR/ui-harness") || return 2
     EXPECTED_UI_COMMAND=$command awk '
+        /^[[:space:]]*\[[[:space:]]*mcp_servers[.]ui_harness[[:space:]]*\][[:space:]]*(#.*)?$/ {
+            ++tables
+            in_ui = 1
+            next
+        }
         /^[[:space:]]*\[/ {
-            in_ui = ($0 ~ /^[[:space:]]*\[[[:space:]]*mcp_servers[.]ui_harness[[:space:]]*\][[:space:]]*(#.*)?$/)
-            if (in_ui) present = 1
+            in_ui = 0
         }
         in_ui && /^[[:space:]]*command[[:space:]]*=/ {
             sub(/^[^=]*=[[:space:]]*/, "")
-            sub(/[[:space:]]+$/, "")
-            command = ($0 == ENVIRON["EXPECTED_UI_COMMAND"])
+            expected = ENVIRON["EXPECTED_UI_COMMAND"]
+            if (index($0, expected) == 1 && substr($0, length(expected) + 1) ~ /^[[:space:]]*(#.*)?$/)
+                ++commands
+            else
+                conflict = 1
+            next
         }
-        in_ui && /^[[:space:]]*args[[:space:]]*=[[:space:]]*\[[[:space:]]*"mcp"[[:space:]]*\][[:space:]]*(#.*)?$/ { args = 1 }
-        END { if (present) exit !(command && args) * 2; exit 1 }
+        in_ui && /^[[:space:]]*args[[:space:]]*=[[:space:]]*\[[[:space:]]*"mcp"[[:space:]]*\][[:space:]]*(#.*)?$/ {
+            ++args
+            next
+        }
+        /ui_harness/ || (in_ui && $0 !~ /^[[:space:]]*(#.*)?$/) { conflict = 1 }
+        END {
+            if (conflict) exit 2
+            if (!tables) exit 1
+            exit (tables == 1 && commands == 1 && args == 1 ? 0 : 2)
+        }
     ' "$codex_config"
 }
 
@@ -107,11 +124,16 @@ ui_version_matches() {
 }
 
 check_ui() {
+    local rc=0
     [[ $UI_HARNESS == 1 ]] || { detail='UI_HARNESS=0.'; return 3; }
     detail='Install ui-harness in step 4 and set UI_HARNESS_VERSION to the expected version.'
     ui_version_matches || return 1
     detail="Set [mcp_servers.ui_harness] in $codex_config to $BIN_DIR/ui-harness with args = [\"mcp\"]."
-    ui_config || return 1
+    ui_config || rc=$?
+    if [[ $rc == 2 ]]; then
+        detail="Fix the existing ui_harness entry in $codex_config. Use [mcp_servers.ui_harness] with the command path $BIN_DIR/ui-harness and args = [\"mcp\"]."
+    fi
+    [[ $rc == 0 ]] || return 1
     detail="ui-harness $UI_HARNESS_VERSION is configured for Codex MCP."
 }
 
@@ -171,6 +193,8 @@ check_file_drop() {
     local status
     detail='Install pinned file-drop and execonnect binaries. Set FILE_DROP_SRC, FILE_DROP_SHA256, EXECONNECT_SRC, and EXECONNECT_SHA256.'
     tool_matches file-drop FILE_DROP && tool_matches execonnect EXECONNECT || return 1
+    detail='FILE_DROP_DIR must be mode 0700 and cannot be a symlink.'
+    private_dir "$FILE_DROP_DIR" || return 1
     detail='The execonnect state and execonnect-run directories must be mode 0700, execonnect-run must be owned by the login user, and state files must be mode 0600.'
     connection_private || return 1
     detail='The file-drop and connection jobs must be running and the local /health endpoint must return ok.'
@@ -190,7 +214,7 @@ apply_file_drop() (
         if ! tool_matches "$name" "$prefix"; then stage_tool "$name" "$prefix" "$stage" || return 1; fi
     done
     # execonnect can chmod ctl to 0770. The private parent protects the socket from startup.
-    mkdir -p "$BIN_DIR" "$FILE_DROP_DIR" &&
+    mkdir -p "$BIN_DIR" && make_private_dir "$FILE_DROP_DIR" &&
         make_private_dir "$AGENT_HOME/logs" && make_private_dir "$CONNECTION_STATE" &&
         make_private_dir "$CONNECTION_RUN" && connection_private &&
         mkdir -p "${CONNECTION_SOCKET%/*}" || return 1
@@ -235,10 +259,11 @@ check_rules() {
 }
 
 apply_rules() (
-    local stage
+    local stage parent
     [[ -n ${RULES_FILE:-} && ${RULES_SRC:-} == /* ]] || return 1
+    parent=$(dirname "$RULES_FILE") || return 1
     stage=$(mktemp "${TMPDIR:-/tmp}/factory-mac-rules.XXXXXX") || return 1
     trap 'rm -f "$stage"' EXIT
     cat < "$RULES_SRC" > "$stage" && matches_pin "$stage" "${RULES_SHA256:-}" &&
-        mkdir -p "${RULES_FILE%/*}" && atomic_copy "$stage" "$RULES_FILE" 600
+        mkdir -p "$parent" && atomic_copy "$stage" "$RULES_FILE" 600
 )
