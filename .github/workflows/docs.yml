@@ -48,6 +48,7 @@ jobs:
         with:
           name: site
           path: docs/dist
+          include-hidden-files: true # .well-known/ (agent skill and discovery files)
           retention-days: 1
   # The site is served by Cloudflare Pages at docs.factory.browser-use.com.
   deploy:
