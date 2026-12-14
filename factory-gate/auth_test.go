@@ -116,7 +116,9 @@ func (f *fixture) call(method, path, address string, cookie *http.Cookie, body s
 func (f *fixture) callHeaders(method, path string, cookie *http.Cookie, body string, want int, headers map[string]string) *httptest.ResponseRecorder {
 	f.Helper()
 	req := httptest.NewRequest(method, testOrigin+basePath+path, strings.NewReader(body))
-	req.Header.Set(vercelTokenHeader, f.vercelToken)
+	if f.vercelToken != "" {
+		req.Header.Set(vercelTokenHeader, f.vercelToken)
+	}
 	req.Header.Set("User-Agent", "factory-gate test")
 	for name, value := range headers {
 		if name == vercelTokenHeader && value == "" {
@@ -405,6 +407,13 @@ func (f *fixture) ready(email string) (*http.Cookie, *authenticator) {
 	f.passkey("register", firstIP, cookie, auth)
 	f.passkey("login", firstIP, cookie, auth)
 	return cookie, auth
+}
+
+func TestLocalGateWithoutOIDCBindsPeerAddress(t *testing.T) {
+	f := newFixture(t)
+	f.gate.cfg.localOIDCOff, f.vercelToken = true, ""
+	cookie, _ := f.ready(staffEmail)
+	f.state(cookie, otherIP, "ok")
 }
 
 func TestSessionPlace(t *testing.T) {

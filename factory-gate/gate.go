@@ -219,6 +219,10 @@ func (req *request) dispatch(ctx context.Context) error {
 func (req *request) checkVercel(ctx context.Context) bool {
 	tokens := req.Request.Header.Values(vercelTokenHeader)
 	if len(tokens) == 0 && req.cfg.localOIDCOff {
+		// A local gate has no Vercel edge, so the client address is the connection peer, never a header.
+		if peer, err := netip.ParseAddrPort(req.Request.RemoteAddr); err == nil {
+			req.address = realAddress([]string{peer.Addr().String()})
+		}
 		return true
 	}
 	if len(tokens) != 1 {
