@@ -3,7 +3,7 @@ title: From task to production
 description: "Every change takes the same path: brief, build, independent review, pull request, merge, staging, and a release a person approves."
 ---
 
-Workers do every step themselves except one: a person approves the release.
+After the brief, the worker does every step itself except one: a person approves the release.
 
 ![A task becomes a brief, a worker builds it on its own VM, an independent Codex review and CI check it, the worker merges and verifies on staging, a person approves the release on a card, and production is watched.](./diagrams/shipping.svg)
 

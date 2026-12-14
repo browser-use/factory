@@ -39,7 +39,7 @@ jobs:
             node check.mjs
           fi
       - name: Diagrams match docs/diagrams.py and the README diagram
-        run: python3 diagrams.py && git diff --exit-code pages/diagrams
+        run: python3 diagrams.py && test -z "$(git status --porcelain pages/diagrams)"
       - run: npm ci --no-audit --no-fund
       - run: npx blume build
       - run: npx blume validate

@@ -3,7 +3,7 @@ title: Front desk and plugins
 description: One Go service with a small core for tasks, cards, approvals and sessions, and optional plugins for everything outside.
 ---
 
-The binary is `frontdesk-service`. Its core keeps everything in one SQLite file; plugins connect it to GitHub, Slack, the agent broker, VMs, alerts and usage. Leave an integration unconfigured and its plugin stays off.
+The binary is `frontdesk-service`. Its core keeps tasks, cards and the approvals ledger in one SQLite file and reads sessions from their transcripts; plugins connect it to GitHub, Slack, the agent broker, VMs, alerts and usage. Leave an integration unconfigured and its plugin stays off.
 
 ![The gate signs requests and agents use the CLI; both reach the Front desk core, which keeps tasks, cards, the ledger and sessions; optional plugins connect it to GitHub, Slack, the agent broker, VMs, alerts and usage.](./diagrams/front-desk.svg)
 
