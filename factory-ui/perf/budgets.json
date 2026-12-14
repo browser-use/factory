@@ -1,0 +1,91 @@
+{
+  "about": "Example performance budgets for the Factory web app. Compare the median of repeat measurements against each profile’s budget. Use consistent viewport, touch and CPU settings. Area mappings indicate which changes warrant checking a metric. Calibrate these starting limits against your deployment before enforcing them.",
+  "metrics": {
+    "stream_max": {
+      "label": "Stream: longest freeze",
+      "unit": "ms",
+      "desktop": 420,
+      "phone": 470,
+      "goal": 16,
+      "area": "chat"
+    },
+    "stream_hitch": {
+      "label": "Stream: hitch ms per s",
+      "unit": "ms/s",
+      "desktop": 100,
+      "phone": 120,
+      "goal": 5,
+      "area": "chat"
+    },
+    "scroll_max": {
+      "label": "Scroll: worst frame",
+      "unit": "ms",
+      "desktop": 160,
+      "phone": 150,
+      "goal": 17,
+      "area": "chat"
+    },
+    "scroll_late": {
+      "label": "Scroll: late frames",
+      "unit": "",
+      "desktop": 110,
+      "phone": 40,
+      "goal": 0,
+      "area": "chat"
+    },
+    "pages_ms": {
+      "label": "Pages: click to settled",
+      "unit": "ms",
+      "desktop": 1590,
+      "goal": 100,
+      "area": "pages"
+    },
+    "pages_frame": {
+      "label": "Pages: worst frame",
+      "unit": "ms",
+      "desktop": 710,
+      "goal": 50,
+      "area": "pages"
+    },
+    "type_p50": {
+      "label": "Typing: typical key",
+      "unit": "ms",
+      "desktop": 50,
+      "phone": 50,
+      "goal": 16,
+      "area": "composer"
+    },
+    "type_max": {
+      "label": "Typing: worst key",
+      "unit": "ms",
+      "desktop": 1850,
+      "phone": 1500,
+      "goal": 50,
+      "area": "composer"
+    },
+    "enter_ms": {
+      "label": "Send: Enter freeze",
+      "unit": "ms",
+      "desktop": 700,
+      "goal": 50,
+      "area": "chat"
+    },
+    "open_ms": {
+      "label": "Phone open",
+      "unit": "ms",
+      "phone": 1660,
+      "goal": 1000
+    },
+    "js_kb": {
+      "label": "Code shipped",
+      "unit": "KB",
+      "desktop": 920
+    }
+  },
+  "areas": {
+    "everything": "^factory-ui/(package\\.json|bun\\.lock|vite\\.config\\.ts|src/styles/|src/start\\.ts|src/router\\.tsx|src/routes/__root\\.tsx|src/lib/query-client\\.ts)",
+    "chat": "^factory-ui/src/(components/factory/(FrontDesk|Chat|Message|StickToEnd|Task|Thread|Reply|Media|LinesInView)|components/ui/(message|trace)|lib/(front-desk|chat-|threads))",
+    "composer": "^factory-ui/src/(components/factory/(Composer|useLiveTap|liveDictation|FrontDesk)|components/ui/textarea|lib/front-desk)",
+    "pages": "^factory-ui/src/(routes/|routeTree\\.gen\\.ts|components/kx/|components/factory/(DesktopShell|panels/|Issues|Shipped|Artifacts|Docs|Changelog|Overview|Stats|Machines|Releases)|lib/(factory|kx-nav|artifacts|docs|issues))"
+  }
+}

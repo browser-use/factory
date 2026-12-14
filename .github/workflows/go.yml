@@ -1,0 +1,43 @@
+name: Go
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: go1.27.4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: jobs/frontdesk-service/go.mod
+          cache-dependency-path: '**/go.sum'
+      - name: Lint and format
+        env:
+          GO_LINT_REPORT_DIR: ${{ runner.temp }}/go-lint
+        run: sh tools/go-lint/lint.sh
+      - name: Show lint findings
+        if: failure()
+        env:
+          GO_LINT_REPORT_DIR: ${{ runner.temp }}/go-lint
+        run: find "$GO_LINT_REPORT_DIR" -name '*.log' -size +0 -exec sh -c 'echo "== $1"; cat "$1"' sh {} \;
+      - name: Python hook tests
+        if: success() || failure()
+        working-directory: jobs/bash-guard
+        run: python3 -m unittest test_bash_guard.py
+      - name: Build, vet and test
+        if: success() || failure()
+        run: |
+          result=0
+          for module in $(git ls-files -- ':(glob)**/go.mod' ':(exclude)factory-gate/**' | xargs -n1 dirname); do
+            (cd "$module" && go build ./... && go vet ./... && go test ./...) || result=1
+          done
+          exit "$result"

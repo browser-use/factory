@@ -1,0 +1,6 @@
+__pycache__/
+
+# Local builds
+/dist/
+/jobs/frontdesk-service/frontdesk-service
+/jobs/bash-guard/bash-guard

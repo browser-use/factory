@@ -1,0 +1,35 @@
+name: Factory UI
+on:
+  pull_request:
+    paths: ['factory-ui/**', '.github/workflows/factory-ui.yml']
+  push:
+    branches: [main]
+    paths: ['factory-ui/**', '.github/workflows/factory-ui.yml']
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  factory-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: factory-ui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('factory-ui/bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - run: bunx tsc --noEmit
+      # Build and start the server bundle to check it draws the link-preview picture.
+      - run: bun run build
+      - run: |
+          PORT=4311 node .output/server/index.mjs &
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --output /dev/null http://localhost:4311/auth/og

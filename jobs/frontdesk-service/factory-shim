@@ -1,0 +1,36 @@
+#!/bin/sh
+# ~/bin/factory: the Factory issue and finding commands run on frontdesk-service once its issue switch is on; everything
+# else, and everything while the switch is off, goes to the cloud CLI. Undo of the switch is therefore only the switch.
+if [ "${1-}" = reviews ]; then
+    # The retired reviews endpoint returns an empty collection for clients that still poll
+    # `reviews list` by remote exec; each call leaves one line (its argv and process chain) until it is found.
+    log="$HOME/factory-notes/factory-cloud-cutover/reviews-callers.log"
+    if [ -d "${log%/*}" ]; then
+        {
+            chain="" p=$$
+            for _ in 1 2 3 4 5 6; do
+                name="" parent=""
+                while read -r key value _; do
+                    case "$key" in Name:) name=$value ;; PPid:) parent=$value ;; esac
+                done < "/proc/$p/status" || break
+                chain="$chain $p:$name"
+                [ -n "$parent" ] && [ "$parent" != 0 ] || break
+                p=$parent
+            done
+            line=$(printf '%s argv=[%s] chain=[%s] ssh=[%s]' "$(date -u +%FT%TZ)" "$*" "${chain# }" "${SSH_CONNECTION-}" |
+                tr '\n\r' '  ') && printf '%s' "$line
+" >> "$log" # the newline inside the one argument: dash writes the record in one write
+        } 2>/dev/null
+    fi
+    echo "factory: reviews moved; the reviews pane is retired" >&2
+    exit 2
+fi
+if [ "${FRONTDESK_ISSUES_ENABLED-}" = 1 ] || [ -e "$HOME/.config/frontdesk-service/issues-enabled" ]; then
+    case "${1-} ${2-}" in
+        "issues import") echo "factory: issues import is frontdesk-service's own command, not the CLI's" >&2; exit 2 ;;
+    esac
+    case "${1-}" in
+        issues|findings) exec "$HOME/.local/bin/frontdesk-service" "$@" ;; # sessions' PATH has no ~/.local/bin
+    esac
+fi
+exec "$HOME/bin/factory.cloud" "$@"

@@ -1,0 +1,7 @@
+[Unit]
+Description=Front desk health probe
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/frontdesk-service health-probe
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=150

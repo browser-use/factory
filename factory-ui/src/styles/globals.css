@@ -1,0 +1,2764 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+/* Typography only for Front desk messages: its own class name, so other pages are untouched. */
+@plugin "@tailwindcss/typography" {
+  className: fd-prose;
+}
+
+@custom-variant dark (&:is(.dark *));
+/* A phone held sideways is still a phone: short and touch-only means the phone layout at any width. */
+/* The block form: in the one-line form Tailwind keeps only the query before the comma. */
+@custom-variant max-md {
+  @media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+    @slot;
+  }
+}
+@custom-variant md {
+  @media (min-width: 768px) and (min-height: 501px),
+    (min-width: 768px) and (pointer: fine) {
+    @slot;
+  }
+}
+/* A phone held sideways: with the keyboard up only a strip above it shows, so the chat box keeps to one row. */
+@custom-variant sideways (@media (max-height: 500px) and (pointer: coarse));
+
+/* Geist's stand-ins while it loads: a local font scaled to Geist's width and line height, which makes the swap to Geist
+   move text far less; a line can still differ in width, more on longer lines, and so wrap differently. Sizes measured in
+   WebKit against the Geist that Google Fonts serves, over Liberation Sans and Mono (the widths of Arial and Courier New):
+   12 Factory UI strings at 16 px came within 3.5 px each. */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("Helvetica"), local("Liberation Sans");
+  size-adjust: 101.7%;
+  ascent-override: 90.46%;
+  descent-override: 21.63%;
+  line-gap-override: 9.83%;
+}
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New"), local("Liberation Mono");
+  size-adjust: 99.98%;
+  ascent-override: 95.52%;
+  descent-override: 24.5%;
+  line-gap-override: 12%;
+}
+.kx-fonts {
+  --font-geist: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-geist-mono:
+    "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace;
+}
+
+html {
+  --font-sans: var(--font-geist);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* Tailwind's theme colors read these; dark by default, paper via <html data-theme>. */
+:root {
+  /* Stone, dark, "sheet on the desk" (surface-colors): the frame and task list one deep desk, the chat a step up, an open
+     file or card page the brightest sheet */
+  --background: #1b1917;
+  --foreground: #ebe6df;
+  --card: #1c1a18;
+  --card-foreground: #ebe6df;
+  --primary: #e08455;
+  --primary-foreground: #151412;
+  --secondary: #24221f;
+  --secondary-foreground: #ebe6df;
+  --muted: #24221f;
+  --muted-foreground: #a39a90;
+  --accent: #2b2825;
+  --accent-foreground: #ebe6df;
+  --destructive: hsl(358 79% 47%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: #2d2a27;
+  --input: #2d2a27;
+  --ring: #e08455;
+  --tokens: #7fb2e6; /* the token series of the stats plots; messages are --primary */
+  --score: #7cc49a; /* the impact score in the stats */
+  /* each task's own hue (TaskGlyph) */
+  --fd-hue-0: #d9a86a;
+  --fd-hue-1: #8fbf9a;
+  --fd-hue-2: #8fb3d9;
+  --fd-hue-3: #c49ad9;
+  --fd-hue-4: #d98f8f;
+  --fd-hue-5: #9ad0cc;
+  --radius: 1rem;
+  --radius-md-v: calc(var(--radius) - 2px);
+  --radius-sm-v: calc(var(--radius) - 4px);
+  --sidebar: #131210;
+  --sidebar-foreground: #ebe6df;
+  --sidebar-primary: #e08455;
+  --sidebar-primary-foreground: #151412;
+  --sidebar-accent: #2b2825;
+  --sidebar-accent-foreground: #ebe6df;
+  --sidebar-border: #2d2a27;
+  --sidebar-ring: #e08455;
+  /* the Factory frame (toolbar, rail, page edge) and the chat input */
+  --fd-chrome: #131210;
+  /* the file panel and the card pages: the sheet on the desk */
+  --fd-viewer: #262320;
+  --fd-composer: #2c2926;
+  /* where a picture will load, before it does (and loading skeletons) */
+  --media-placeholder: #2a2724;
+  /* behind a modal: dims the page enough that the panel reads as the one thing in front */
+  --scrim: rgb(0 0 0 / 0.62);
+  /* a phone approval card: the colour of a card page, so its header and answers share one surface */
+  --phone-card: var(--fd-viewer);
+  /* the phone top bar and round buttons: the frame colour with a thin light rim */
+  --phone-glass: var(--fd-chrome);
+  --phone-glass-rim:
+    inset 0 1px 0 hsl(0 0% 100% / 0.2), inset 0 -1px 0 hsl(0 0% 100% / 0.14),
+    0 0 0 0.5px hsl(0 0% 100% / 0.06);
+}
+html[data-theme="paper"] {
+  /* Stone, light */
+  --phone-glass-rim:
+    inset 0 1px 0 hsl(0 0% 100% / 0.9), 0 0 0 1px hsl(27 18% 10% / 0.08),
+    0 1px 2px hsl(27 18% 10% / 0.06);
+  --background: #f6f2eb;
+  --foreground: #2a241f;
+  --card: #fffdf9;
+  --card-foreground: #2a241f;
+  --primary: #b8532b;
+  --primary-foreground: #ffffff;
+  --secondary: #f1ebe2;
+  --secondary-foreground: #2a241f;
+  --muted: #f1ebe2;
+  --muted-foreground: #62584e;
+  --accent: #e6dfd4;
+  --accent-foreground: #2a241f;
+  --destructive: hsl(6 62% 47%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: #e4dcd0;
+  --input: #e4dcd0;
+  --ring: #b8532b;
+  --tokens: #3a78bf;
+  --score: #2b7d50;
+  --fd-hue-0: #8a5a12;
+  --fd-hue-1: #2f6b3d;
+  --fd-hue-2: #2d5f8f;
+  --fd-hue-3: #6e3f8c;
+  --fd-hue-4: #9a3b3b;
+  --fd-hue-5: #22696a;
+  --sidebar: #e7e0d4;
+  --sidebar-foreground: #2a241f;
+  --sidebar-primary: #b8532b;
+  --sidebar-primary-foreground: #ffffff;
+  /* a step darker than the task list, so the open task and hover read on the deeper desk */
+  --sidebar-accent: #d9cfbf;
+  --sidebar-accent-foreground: #2a241f;
+  --sidebar-border: #d6ccbc;
+  --sidebar-ring: #b8532b;
+  --fd-chrome: #e7e0d4;
+  --fd-viewer: #ffffff;
+  --fd-composer: #f3eee6;
+  --media-placeholder: #e9e2d7;
+  --scrim: rgb(42 36 31 / 0.38);
+}
+
+/* Tailwind 3's values for the palette colors in use; Tailwind 4's defaults moved to slightly different oklch ones. */
+@theme {
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-700: #b91c1c;
+  --color-green-400: #4ade80;
+  --color-green-500: #22c55e;
+  --color-green-700: #15803d;
+  --color-yellow-400: #facc15;
+  --color-yellow-500: #eab308;
+  --color-yellow-700: #a16207;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b82f6;
+  --color-blue-700: #1d4ed8;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --color-sky-700: #0369a1;
+  --color-cyan-400: #22d3ee;
+  --color-cyan-500: #06b6d4;
+  --color-cyan-700: #0e7490;
+  --color-purple-400: #c084fc;
+  --color-purple-500: #a855f7;
+  --color-purple-700: #7e22ce;
+  --color-gray-500: #6b7280;
+  /* the one ease-out for UI that enters, leaves or settles (Emil Kowalski strong ease-out); Tailwind class ease-strong-out */
+  --ease-strong-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist), sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-tokens: var(--tokens);
+  --color-score: var(--score);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-media-placeholder: var(--media-placeholder);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-lg: var(--radius);
+  /* through their own variables, so the desktop corner scale can move them (end of file) */
+  --radius-md: var(--radius-md-v);
+  --radius-sm: var(--radius-sm-v);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  /* Tailwind 3 defaults that Tailwind 4 dropped, kept so existing pages look the same. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted-foreground);
+  }
+  [type="search"] {
+    appearance: textfield;
+    outline-offset: -2px;
+  }
+  option {
+    padding: 0 2px 1px;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+@layer components {
+  .meta-label {
+    font-family: var(--font-mono), monospace;
+    font-size: var(--fd-t-11);
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .meta-label .dim,
+  .meta-dim {
+    color: var(--muted-foreground);
+  }
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--primary);
+}
+
+@media (min-width: 768px) and (min-height: 501px),
+  (min-width: 768px) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+  }
+}
+
+/* Front desk message Markdown: Typography's prose, in the dashboard's colours for both themes. */
+.fd-md {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--primary);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--muted-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--foreground);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: var(--muted);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+}
+/* a single line break in a message stays a line break, as in the desktop app */
+.fd-md :where(p, li) {
+  white-space: pre-line;
+}
+.fd-md > :first-child {
+  margin-top: 0;
+}
+.fd-md > :last-child {
+  margin-bottom: 0;
+}
+.fd-md :where(code):not(:where(pre *)) {
+  border-radius: 0.375rem;
+  background: var(--muted);
+  padding: 0.125rem 0.375rem;
+  font-weight: 400;
+}
+.fd-md :where(code):not(:where(pre *))::before,
+.fd-md :where(code):not(:where(pre *))::after {
+  content: none;
+}
+.fd-md pre.tm-code {
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+}
+.fd-md hr {
+  margin: 0.75em 0;
+}
+.fd-md blockquote p:first-of-type::before,
+.fd-md blockquote p:last-of-type::after {
+  content: none;
+}
+.fd-md :is(th, td) {
+  white-space: nowrap;
+}
+
+/* Tabs (components/ui/tabs.tsx): one scale for every tab bar. */
+:root {
+  --tab-h: 32px;
+  --tab-px: 14px;
+  --tab-text: 13px;
+  --tab-fill: 10%;
+  --tab-ink: var(--foreground);
+  --tab-ink2: var(--muted-foreground);
+  --tab-ink3: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  /* a drawer's side padding; Front desk pages set their own */
+  --phone-gutter: 16px;
+}
+html[data-theme="paper"] {
+  --tab-fill: 8%;
+}
+.kx {
+  --tab-ink: var(--ink1);
+  --tab-ink2: var(--ink2);
+  --tab-ink3: var(--ink3);
+}
+/* The tab look lives here, not in utilities: unlayered page CSS such as `.kx button { font: inherit }` would beat them. */
+.tabs > .tab {
+  height: var(--tab-h);
+  min-width: 0;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 0 var(--tab-px);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tab-ink2);
+  font-size: var(--tab-text);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tabs > .tab:hover {
+    background: transparent;
+    color: var(--tab-ink);
+  }
+}
+.tabs > .tab[data-state="on"],
+.tabs > .tab[data-pressed] {
+  background: color-mix(in srgb, var(--tab-ink) var(--tab-fill), transparent);
+  color: var(--tab-ink);
+}
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  :root {
+    --tab-h: 36px;
+    --tab-px: 16px;
+    --tab-text: 15px;
+  }
+}
+
+/* The phone's sizes (Front desk on a phone): its type comes from the one scale below. */
+html:has(.kx-nav[data-factory]) {
+  --phone-title: var(--fd-text-title);
+  --phone-body: var(--fd-text-body);
+  --phone-ui: var(--fd-text-base);
+  --phone-small: var(--fd-text-sm);
+  --phone-btn: 36px;
+  --phone-btn-lg: 40px;
+  --phone-icon: 18px;
+  --phone-row: 44px;
+  --phone-list-row: 56px;
+  --phone-task-row: 60px;
+  --phone-bar: 52px;
+  --phone-gutter: 20px;
+  --phone-input: 44px;
+  /* a picture attached in the message box, and the buttons of its Markup/Crop toolbar */
+  --phone-thumb: 84px;
+  --phone-thumb-radius: 14px;
+  --phone-tool: 40px;
+  --phone-radius: 22px;
+  --phone-inset: 16px;
+  /* an approval card: one surface (--phone-card, the colour of a card page), its answers named and full width */
+  --phone-card-shadow:
+    0 1px 2px hsl(0 0% 0% / 0.12), 0 12px 32px hsl(0 0% 0% / 0.22);
+  --phone-card-pad: 14px;
+  --phone-preview-ratio: 393 / 400; /* a card page's header at phone width */
+  --phone-quiet: 36px;
+  --phone-headline: 24px;
+  --phone-topbar: 64px;
+  --phone-topbar-btn: 44px;
+  --phone-topbar-icon: 22px;
+  --phone-topbar-title: 17px;
+  --phone-topbar-sub: 14px;
+  /* the 24-hour score, the subtitle's main number, and the small counts after it */
+  --phone-topbar-score: var(--fd-text-body);
+  --phone-topbar-count: var(--fd-text-sm);
+}
+/* iOS Safari zooms the page in when a field under 16px is focused and never zooms back, which pushes the right edge off screen. */
+@media (max-width: 767px), (pointer: coarse) {
+  html:has(.kx-nav[data-factory]) :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}
+
+/* Factory: one font and one type scale at every width. */
+html {
+  /* one-off sizes, named so the desktop scale below can move them while the phone keeps them */
+  --fd-t-10: 10px;
+  --fd-t-10-5: 10.5px;
+  --fd-t-11: 11px;
+  --fd-t-11-5: 11.5px;
+  --fd-t-12-5: 12.5px;
+  --fd-t-13-5: 13.5px;
+  --fd-t-15: 15px;
+  --fd-t-17: 17px;
+  --fd-t-20: 20px;
+  --fd-t-28: 28px;
+  --fd-r-4: 4px;
+  --fd-note-code: 0.92em;
+  --fd-card-title: clamp(26px, 5vw, 36px);
+  --fd-r-8: 8px;
+  --fd-r-9: 9px;
+  --fd-r-14: 14px;
+  --fd-r-18: 18px;
+  --fd-r-20: 20px;
+  --fd-text-xs: 12px;
+  --fd-text-sm: 13px;
+  --fd-text-base: 14px;
+  --fd-task-row-py: 0.875rem;
+  --fd-task-row-gap: 0.25rem;
+  --fd-task-title: 14px;
+  --fd-task-status: 13.5px;
+  --fd-text-body: 16px;
+  --fd-text-title: 20px;
+  /* the desktop toolbar's 24-hour score */
+  --fd-score-text: var(--fd-text-base);
+  --fd-radius-sm: 6px;
+  --fd-radius-md: 10px;
+  --fd-radius-lg: 16px;
+  --fd-radius-xl: 24px;
+  --fd-rail: 56px;
+  /* every rail control's hit area, top group and bottom group alike */
+  --fd-rail-btn: 40px;
+  /* the desktop page frame: its right and bottom edge, and the content panel's corners */
+  --fd-edge: 8px;
+  --fd-radius-frame: 12px;
+  --fd-column: 880px;
+  --fd-titlebar: 44px;
+  /* half the widest Chat pill ("12 new replies") and a gap: what the toolbar keeps clear right of its centre */
+  --fd-pill-room: 76px;
+  --fd-row: 38px;
+  --fd-icon: 18px;
+  /* a picture attached in the message box, and the buttons of its Markup/Crop toolbar */
+  --fd-thumb: 112px;
+  --fd-thumb-radius: 16px;
+  --fd-tool: 32px;
+  --fd-card-btn: 28px;
+  --fd-card-icon: 16px;
+  --fd-count: 16px;
+  --fd-count-text: 10.5px;
+  --fd-count-ring: var(--background);
+  --fd-approvals-width: 90vw;
+  --fd-approvals-chat-width: 96vw;
+  --fd-card-chat: 440px;
+  --fd-approvals-height: 90dvh;
+  /* a card's answers: one grouped list of full-width rows (.fd-answers); a phone row is taller and its text larger */
+  --fd-answer-row: 48px;
+  --fd-answer-row-phone: 52px;
+  --fd-answer-px: 16px;
+  --fd-answer-py: 13px;
+  --fd-answer-text: 15px;
+  --fd-answer-text-phone: var(--phone-body);
+  --fd-answer-num: 20px;
+  --fd-answer-radius: 14px;
+  --fd-answer-gap: 8px;
+  --fd-answer-quiet: 36px;
+  --fd-notices: 400px;
+  --fd-content: var(--background);
+  --fd-list: var(--sidebar);
+  --fd-bubble: var(--muted);
+  --fd-selected: var(--sidebar-accent);
+  /* Motion: one spring for everything that moves (critically damped, 0.3 s response, settled by 0.45 s), and one
+     press: a control dips the moment it is pressed and springs back on release. */
+  --spring: linear(
+    0,
+    0.06,
+    0.186,
+    0.329,
+    0.466,
+    0.584,
+    0.682,
+    0.76,
+    0.821,
+    0.868,
+    0.903,
+    0.929,
+    0.949,
+    0.963,
+    0.973,
+    0.981,
+    0.986,
+    0.99,
+    0.993,
+    0.995,
+    0.997,
+    0.998,
+    0.998,
+    0.999,
+    1
+  );
+  --spring-time: 0.45s;
+  --press-scale: 0.97;
+}
+/* The press, on every Button, task row, list row and rail icon. */
+:is(.fd-press, .kx-nav[data-factory] .links a) {
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s,
+    scale var(--spring-time) var(--spring);
+}
+:is(.fd-press, .kx-nav[data-factory] .links a):active:not(:disabled) {
+  scale: var(--press-scale);
+  transition-duration: 0.1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.fd-press, .kx-nav[data-factory] .links a):active:not(:disabled) {
+    scale: none;
+  }
+}
+/* Panels and menus open and close on the spring: the same path both ways, as a transition from wherever they are, so
+   one closed halfway turns back. A panel says where it comes from (--spring-x, --spring-y; .fd-spring-slide), a menu
+   how small it starts (--spring-scale), and both whether they fade (--spring-opacity). */
+.fd-spring {
+  transition:
+    translate var(--spring-time) var(--spring),
+    scale var(--spring-time) var(--spring),
+    opacity 0.2s ease;
+}
+.fd-spring:is([data-starting-style], [data-ending-style]) {
+  scale: var(--spring-scale, 1);
+  opacity: var(--spring-opacity, 0);
+}
+.fd-spring[data-ending-style] {
+  pointer-events: none;
+}
+.fd-spring-slide:is([data-starting-style], [data-ending-style]) {
+  translate: var(--spring-x, 0) var(--spring-y, 0);
+}
+/* Reduce Motion: nothing slides or zooms, anywhere; panels, menus and the shared enter/exit animations fade in place. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    --spring-x: 0 !important;
+    --spring-y: 0 !important;
+    --spring-scale: 1 !important;
+    --spring-opacity: 0 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+  }
+}
+@media (min-width: 768px) and (min-height: 501px),
+  (min-width: 768px) and (pointer: fine) {
+  html:has(.kx-nav[data-factory]) body {
+    padding-left: var(--fd-rail);
+  }
+  html:has(.kx-nav[data-factory]) .kx-app {
+    min-height: 100dvh;
+  }
+  .kx.kx-nav[data-factory] {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--fd-rail);
+    border: 0;
+    background: var(--fd-chrome);
+  }
+  .kx-nav[data-factory] .in {
+    height: 100dvh;
+    max-width: none;
+    padding: var(--fd-titlebar) 0 12px;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  /* the bottom group (usage, theme, account) takes the top group's hit size, inset and gap */
+  .kx-nav[data-factory] .in > .thm,
+  .kx-nav[data-factory] .um > button {
+    display: grid;
+    place-items: center;
+    width: var(--fd-rail-btn);
+    height: var(--fd-rail-btn);
+    padding: 0;
+    border-radius: var(--fd-radius-md);
+  }
+  .kx-nav[data-factory] .links {
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    overflow: visible;
+  }
+  .kx-nav[data-factory] .links a {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--fd-rail-btn);
+    height: var(--fd-rail-btn);
+    padding: 0;
+    border-radius: var(--fd-radius-md);
+    color: var(--muted-foreground);
+  }
+  .kx-nav[data-factory] .links a[aria-current="page"] {
+    background: var(--fd-selected);
+    color: var(--foreground);
+  }
+  .kx-nav[data-factory] .ico {
+    width: 20px;
+    height: 20px;
+  }
+  .kx-nav[data-factory] .links a.rail-sep {
+    margin-top: 13px;
+  }
+  .kx-nav[data-factory] .links a.rail-sep::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 8px;
+    right: 8px;
+    height: 1px;
+    background: var(--border);
+  }
+  .kx-nav[data-factory] .upd {
+    font-size: 0;
+  }
+  /* a rail icon names itself on hover after a beat, and at once on keyboard focus */
+  .kx-nav[data-factory] .links .lbl {
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    translate: 0 -50%;
+    z-index: 60;
+    padding: 4px 9px;
+    border-radius: var(--fd-radius-sm);
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: var(--glass-shadow);
+    font-size: var(--fd-text-sm);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .kx-nav[data-factory] .links a:hover .lbl {
+    opacity: 1;
+    transition-delay: 0.5s;
+  }
+  .kx-nav[data-factory] .links[data-warm] a:hover .lbl {
+    transition-delay: 0s;
+  }
+  .kx-nav[data-factory] .links a:focus-visible .lbl {
+    opacity: 1;
+  }
+  .kx-nav[data-factory] .um .nm {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .kx-nav[data-factory] .um .ini {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    background: var(--fd-selected);
+    color: var(--foreground);
+    font-size: var(--fd-t-11);
+  }
+  .kx-nav[data-factory] .um > button {
+    max-width: none;
+  }
+  .kx-nav[data-factory] .menu {
+    left: calc(100% + 8px);
+    right: auto;
+    top: auto;
+    bottom: 0;
+    /* it grows from the avatar beside its bottom-left corner, on the menus' spring */
+    --spring-scale: 0.96;
+    transform-origin: bottom left;
+    transition:
+      scale var(--spring-time) var(--spring),
+      opacity 0.2s ease;
+    @starting-style {
+      scale: var(--spring-scale);
+      opacity: 0;
+    }
+  }
+}
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  .kx-nav :is(.ico, .rail-agent) {
+    display: none;
+  }
+}
+.fd-desktop .fd-md,
+.fd-desktop .fd-prose,
+.fd-desktop .fd-prose-sm {
+  font-size: var(--fd-text-body);
+  line-height: 1.6;
+}
+.fd-desktop .fd-md :where(code):not(:where(pre *)) {
+  background: var(--fd-composer);
+  border-radius: var(--fd-radius-sm);
+  padding: 1px 6px;
+  font-size: 0.875em;
+  font-weight: 400;
+}
+.fd-desktop .fd-md :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 10px 12px 10px 0;
+  font-size: var(--fd-text-base);
+}
+.fd-desktop .fd-md th {
+  font-weight: 500;
+  color: var(--foreground);
+}
+.fd-desktop [data-slot="trace-title"] {
+  font-size: var(--fd-text-base);
+}
+@media (min-width: 768px) and (min-height: 501px),
+  (min-width: 768px) and (pointer: fine) {
+  .fd-desktop .fd-send {
+    background: var(--foreground);
+    color: var(--background);
+    width: 32px;
+    height: 32px;
+  }
+  .fd-desktop .fd-send:disabled {
+    opacity: 1;
+  }
+  .fd-desktop section[aria-label="Waiting for your approval"] {
+    border-color: var(--border);
+    border-radius: var(--fd-radius-lg);
+  }
+  .fd-desktop
+    section[aria-label="Waiting for your approval"]
+    [class*="font-mono"] {
+    font-family: var(--font-sans);
+  }
+}
+.fd-menu {
+  border-radius: var(--fd-r-14);
+  padding: 6px;
+}
+/* The file panel and a phone viewer: what reads as the page (bg-background, scroll fades) inside is the sheet colour. */
+.fd-viewer {
+  --background: var(--fd-viewer);
+  --fd-content: var(--fd-viewer);
+  background: var(--fd-viewer);
+}
+/* Glass: the bell and the Factory's menus float as one translucent layer over the page, with a deeper shadow; solid
+   when Reduce Transparency is on. */
+:root {
+  --glass: color-mix(in srgb, var(--card) 72%, transparent);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-shadow:
+    0 2px 6px rgb(0 0 0 / 0.08), 0 18px 48px -12px rgb(0 0 0 / 0.32);
+  /* a modal panel sits higher than a menu: a wider, softer shadow */
+  --panel-shadow:
+    0 4px 12px rgb(0 0 0 / 0.1), 0 32px 80px -16px rgb(0 0 0 / 0.45);
+}
+/* Scroll edges: no hard line under a bar; a short fade from the bar colour, seen only where content passes under it. */
+.fd-edge-fade::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 12px;
+  background: linear-gradient(var(--background), transparent);
+  pointer-events: none;
+}
+.fd-scroll-edge::before {
+  content: "";
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  height: 12px;
+  margin-bottom: -12px;
+  background: linear-gradient(var(--edge-from, var(--background)), transparent);
+  pointer-events: none;
+}
+@layer components {
+  /* A sideways scroller (tab rows, phone filter chips): stops on whole items and fades only an edge that hides more
+   (data-fade-start / data-fade-end from useScrollEdges). */
+  .fd-scroll-x {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    --fade: 28px;
+  }
+  .fd-scroll-x > * {
+    scroll-snap-align: start;
+  }
+  .fd-scroll-x[data-fade-end] {
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--fade));
+    mask-image: linear-gradient(to left, transparent, #000 var(--fade));
+  }
+  .fd-scroll-x[data-fade-start] {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade)
+    );
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+  }
+  .fd-scroll-x[data-fade-start][data-fade-end] {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade) calc(100% - var(--fade)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade) calc(100% - var(--fade)),
+      transparent
+    );
+  }
+}
+/* The scrim behind every dialog and sheet: dimmed, with a light blur; plain dim when Reduce Transparency is on. */
+.fd-scrim {
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+[data-slot="drawer-viewport"] {
+  z-index: 50;
+}
+.fd-chat-anchor {
+  display: flex;
+  pointer-events: auto;
+}
+.fd-chat-anchor > [data-chat-spacer] {
+  display: none;
+  visibility: hidden;
+}
+.fd-chat-anchor:has(> :popover-open) > [data-chat-spacer] {
+  display: flex;
+}
+.fd-chat-anchor > [data-chat-launcher]:popover-open {
+  position: fixed;
+  inset: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  overflow: visible;
+  color: var(--foreground);
+}
+/* a sheet that covers the top bar covers its chat button too, which would otherwise sit over the sheet's own title and
+   buttons (Download in a file) */
+html:has(.fd-full-sheet) [data-chat-launcher]:popover-open {
+  visibility: hidden;
+}
+@media (max-width: 767px) {
+  html:has(.fd-phone-sheet) [data-chat-launcher]:popover-open {
+    visibility: hidden;
+  }
+}
+@supports (top: anchor(top)) {
+  .fd-chat-anchor > [data-chat-launcher]:popover-open {
+    inset: anchor(top) auto auto anchor(left);
+    width: anchor-size(width);
+    height: anchor-size(height);
+  }
+}
+/* The toast layer stays in the top layer (above dialogs and sheets) but takes no room: a full-screen transparent popover
+   kept open there was composited over the desk on every frame (ios-safari-perf). The toasts list is position: fixed to
+   the viewport itself, so it shows where it always did. */
+[data-toast-layer]:popover-open {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+  pointer-events: none;
+}
+[data-toast-layer] > [data-sonner-toaster] {
+  pointer-events: auto;
+}
+:is(.fd-glass, .fd-menu) {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .fd-scrim {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :is(.fd-glass, .fd-menu) {
+    background: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* A card's own answers (AnswerList): full-width rows of equal width in one rounded group, left-aligned and wrapping, a thin
+   line between plain rows; the recommended row is filled, and its key shows only on hover or keyboard focus. */
+.fd-answers {
+  /* never shrinks inside the docked bar: the bar scrolls instead, so no row is clipped out of reach */
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--fd-answer-radius);
+  background: var(--secondary);
+  container-type: inline-size;
+}
+.fd-answers[data-size="phone"] {
+  --fd-answer-row: var(--fd-answer-row-phone);
+  --fd-answer-text: var(--fd-answer-text-phone);
+}
+.fd-answers .fd-answer {
+  position: relative;
+  width: 100%;
+  height: auto;
+  min-height: var(--fd-answer-row);
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--fd-answer-py) var(--fd-answer-px);
+  border-radius: 0;
+  box-shadow: none;
+  white-space: normal;
+  text-align: left;
+  text-wrap: pretty;
+  font-size: var(--fd-answer-text);
+  line-height: 1.35;
+  scale: none;
+}
+.fd-answers .fd-answer:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.fd-answers .fd-answer:not([data-primary]):active:not(:disabled) {
+  background: var(--accent);
+}
+.fd-answers .fd-answer + .fd-answer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: calc(var(--fd-answer-px) + var(--fd-answer-num) + 10px);
+  height: 1px;
+  background: var(--border);
+}
+.fd-answers .fd-answer[data-primary]::before,
+.fd-answers .fd-answer[data-primary] + .fd-answer::before {
+  display: none;
+}
+.fd-answer-n {
+  flex: none;
+  width: var(--fd-answer-num);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.fd-answer[data-primary] .fd-answer-n {
+  color: inherit;
+  opacity: 0.6;
+}
+/* the key keeps its place while hidden, so showing it moves nothing */
+.fd-answer-kbd {
+  flex: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.fd-answer[data-primary] .fd-answer-kbd {
+  background: color-mix(in srgb, var(--primary-foreground) 15%, transparent);
+  color: var(--primary-foreground);
+}
+.fd-answer:focus-visible .fd-answer-kbd {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fd-answer:hover .fd-answer-kbd {
+    opacity: 1;
+  }
+}
+/* a narrow panel gives the words the room a hidden key would keep */
+@container (max-width: 420px) {
+  .fd-answer-kbd {
+    display: none;
+  }
+}
+/* A card's answers folded: the recommended row, then "N options", Reply and the
+   menu on one line; opened, the list, then Reply on the left and Fewer and the menu on the right. On a phone, the folded answers share one line with "All N", Chat and the menu. */
+.fd-answer-fold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fd-answer-gap);
+}
+.fd-answer-fold[data-size="phone"] {
+  --fd-answer-row: var(--fd-answer-row-phone);
+  --fd-answer-text: var(--fd-answer-text-phone);
+}
+.fd-answer-row {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-answer-gap);
+}
+.fd-answer-space {
+  flex: 1;
+}
+.fd-answer-more {
+  flex: none;
+  height: var(--fd-answer-row);
+  border-radius: var(--fd-answer-radius);
+  padding: 0 16px;
+  gap: 8px;
+  font-size: var(--fd-answer-text);
+}
+.fd-answer-more[data-alone] {
+  flex: 1;
+  justify-content: flex-start;
+}
+.fd-answer-more svg {
+  color: var(--muted-foreground);
+}
+.fd-answer-fold[data-folded] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.fd-answer-fold[data-folded] > .fd-answers {
+  flex: 1 1 0;
+}
+.fd-answer-fold[data-folded] > .fd-answer-row {
+  display: contents;
+}
+.fd-answer-fold[data-folded] .fd-answer-space {
+  display: none;
+}
+.fd-answer-fold[data-size="phone"][data-folded] {
+  flex-wrap: nowrap;
+}
+.fd-answer-fold[data-size="phone"][data-folded] > .fd-answers {
+  min-width: 0;
+}
+.fd-answer-fold[data-size="phone"][data-folded] .fd-answers > .fd-answer {
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px;
+}
+.fd-answer-fold[data-size="phone"][data-folded] .fd-answer-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fd-answer-fold[data-size="phone"][data-folded] .fd-answer-more {
+  gap: 4px;
+  padding-inline: 8px;
+}
+/* Reply, the menu and notes beside the answers: quiet words on their own row */
+.fd-answer-quiet {
+  height: var(--fd-answer-quiet);
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: var(--fd-answer-text);
+}
+.fd-menu .fd-menu-row {
+  height: 34px;
+  border-radius: var(--fd-r-8);
+  gap: 10px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+.fd-menu .fd-menu-row svg {
+  width: 18px;
+  height: 18px;
+}
+/* The alerts list (desktop menu and phone drawer): one row type, one height (FrontDeskAlerts.tsx). */
+.fd-alert {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+}
+/* the slot keeps its width when a cause has no status icon, so every row's text starts at one edge */
+.fd-alert-icon {
+  display: flex;
+  width: var(--fd-card-icon);
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+}
+.fd-alert-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 12px 4px;
+  font-size: var(--fd-text-sm);
+}
+.fd-alert-header h2 {
+  font-size: var(--fd-text-base);
+}
+.fd-alert-title,
+.fd-alert-line {
+  font-size: var(--fd-text-base);
+  line-height: 20px;
+}
+.fd-alert-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+  font-size: var(--fd-text-sm);
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+.fd-alert-close {
+  height: 20px;
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-size: var(--fd-text-sm);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.fd-alert-members {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+  font-size: var(--fd-text-sm);
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+.fd-count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  display: flex;
+  min-width: var(--fd-count);
+  height: var(--fd-count);
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: 0 0 0 2px var(--fd-count-ring);
+  font-size: var(--fd-count-text);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.fd-notice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 4px 12px;
+}
+.fd-notice-group {
+  padding: 12px 12px 4px;
+  font-size: var(--fd-text-xs);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.fd-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--fd-radius-md);
+  font-size: var(--fd-text-base);
+  line-height: 20px;
+}
+.fd-notice .fd-notice-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.fd-notice-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fd-text-xs);
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+.fd-notice-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  transition: background-color 150ms;
+}
+/* an explainer row's end: its unread dot, or while the row is highlighted its Mark as Read or Unread button, in one slot
+   of a fixed size so nothing moves (Explainers.tsx) */
+.fd-explainer-slot {
+  position: relative;
+  display: flex;
+  width: 24px;
+  height: 24px;
+  margin-top: -2px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+.fd-explainer-slot .fd-notice-dot {
+  margin-top: 0;
+}
+.fd-explainer-action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.group[data-highlighted] .fd-explainer-action {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .fd-explainer-action {
+    opacity: 1;
+  }
+}
+
+/* the "Thinking" line: grey text with a lighter band moving left to right. Only transforms move: a strip holding a
+   copy of the text in the lighter colour slides right while the copy inside it slides left by the same amount, so the
+   letters stay put and the band keeps its pace while the page is busy (a moving background repaints on the main
+   thread and stutters). Strip 60% of the line wide, its centre from -50% to 150% of the line in 2 s, as before. */
+.fd-shimmer {
+  position: relative;
+  overflow: hidden;
+  color: var(--muted-foreground);
+}
+.fd-shimmer-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 60%;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 50%,
+    transparent
+  );
+  mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  animation: fd-shimmer-band 2s linear infinite;
+}
+.fd-shimmer-band > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / 0.6);
+  color: var(--foreground);
+  animation: fd-shimmer-text 2s linear infinite;
+}
+@keyframes fd-shimmer-band {
+  from {
+    transform: translateX(-133.333%);
+  }
+  to {
+    transform: translateX(200%);
+  }
+}
+@keyframes fd-shimmer-text {
+  from {
+    transform: translateX(80%);
+  }
+  to {
+    transform: translateX(-120%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-shimmer-band {
+    display: none;
+  }
+}
+
+/* The desktop page frame on every Factory page: the toolbar and the rail wrap the page, and the content sits in one panel
+   with rounded corners, inset from a thin edge on the right and at the bottom. The chat page draws the panel behind its
+   resizable columns (.fd-frame); every other page has a PageBar (Toolbar.tsx) and scrolls the document under a fixed
+   mask that leaves the panel open. A phone keeps its own bars and no frame. */
+@media (min-width: 768px) and (min-height: 501px),
+  (min-width: 768px) and (pointer: fine) {
+  .fd-frame {
+    position: relative;
+    isolation: isolate;
+  }
+  .fd-frame::before {
+    content: "";
+    position: absolute;
+    inset: var(--fd-titlebar) 0 0;
+    z-index: -1;
+    border-radius: var(--fd-radius-frame);
+    background: var(--fd-content);
+  }
+  html:has(.fd-bar),
+  html:has(.fd-bar) body {
+    background: var(--fd-chrome);
+  }
+  html:has(.fd-bar) body {
+    padding-top: var(--fd-titlebar);
+    padding-right: var(--fd-edge);
+    padding-bottom: var(--fd-edge);
+  }
+  html:has(.fd-bar) body::after {
+    content: "";
+    position: fixed;
+    inset: var(--fd-titlebar) var(--fd-edge) var(--fd-edge) var(--fd-rail);
+    z-index: 29;
+    border-radius: var(--fd-radius-frame);
+    box-shadow: 0 0 0 100vmax var(--fd-chrome);
+    pointer-events: none;
+  }
+  html:has(.kx-nav[data-factory]):has(.fd-bar) .kx-app {
+    min-height: calc(100dvh - var(--fd-titlebar) - var(--fd-edge));
+  }
+  html:has(.fd-bar) :is(.kx-app .wrap, .kx-home .page) {
+    padding-top: 20px;
+  }
+  /* the Stats toggle sits in the toolbar */
+  html:has(.fd-bar) .kx-home .page > .fx-tabs {
+    display: none;
+  }
+  html .top.fd-bar {
+    position: fixed;
+    inset: 0 0 auto var(--fd-rail);
+    z-index: 30;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    height: var(--fd-titlebar);
+    margin: 0;
+    padding: 0 8px 0 16px;
+    background: var(--fd-chrome);
+  }
+  /* One line that stops short of the centred Chat pill. */
+  html .top.fd-bar h1 {
+    display: block;
+    min-width: 0;
+    max-width: calc((100vw - var(--fd-rail)) / 2 - 180px);
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--fd-text-base);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html .top.fd-bar h1 small {
+    margin-left: 12px;
+    font-size: var(--fd-text-sm);
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  html .top.fd-bar > :not(h1) {
+    flex: none;
+  }
+  html .top.fd-bar > .fd-arrows {
+    display: flex;
+    gap: 0;
+  }
+  /* the page's own tools, then the actions every Factory page shares, at the right end, in the right half of the bar
+     short of the centred Chat pill; the tools give way first: the shortcuts button goes, then the search's words */
+  html .top.fd-bar > .fd-bar-end {
+    display: flex;
+    flex: 0 1 calc(50% - var(--fd-pill-room));
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    min-width: 0;
+    margin-left: auto;
+  }
+  html .top.fd-bar > .fd-bar-end > span:has(> .search) {
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-width: 0;
+    container-type: inline-size;
+  }
+  html .top.fd-bar .search {
+    min-width: 0;
+  }
+  /* the ⌥S panel (ChatPanel.tsx) takes the right of the window: the toolbar and the page frame stop short of it */
+  html:has(.fd-chat-panel) body {
+    padding-right: var(--fd-chat-width);
+  }
+  html:has(.fd-chat-panel):has(.fd-bar) body::after {
+    right: var(--fd-chat-width);
+  }
+  html:has(.fd-chat-panel) .top.fd-bar {
+    right: var(--fd-chat-width);
+  }
+}
+/* ? still opens the shortcuts and ⌘K the search */
+@container (max-width: 380px) {
+  html .top.fd-bar .keys {
+    display: none;
+  }
+}
+@container (max-width: 260px) {
+  html .top.fd-bar .search > span {
+    display: none;
+  }
+}
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  html .fd-bar {
+    display: none;
+  }
+}
+/* The server draws the shared actions (Toolbar.tsx OffChatActions); they show exactly where WIDE (lib/phone-media.ts)
+   holds, as after the page wakes. A phone's own bar holds them. */
+@media not ((min-width: 768px) and ((min-height: 501px) or (pointer: fine))) {
+  html .fd-bar .fd-actions {
+    display: none;
+  }
+}
+
+/* Factory > Docs: the list of docs left, the open doc at a reading width, and On this page right; below 80rem the
+   outline folds into one row above the doc, and on a phone the list is a drawer. Its sizes come from this one scale. */
+.doc-root,
+.page-toc-root,
+.jump-root {
+  --doc-side: 15rem;
+  --doc-toc: 15rem;
+  --doc-read: 44rem;
+  --doc-title: 3rem;
+  --doc-lead: 1.25rem;
+  --doc-body: 0.96875rem;
+  --doc-h2: 1.875rem;
+  --doc-h3: 1.25rem;
+  --doc-nav: 0.875rem;
+  --doc-small: 0.8125rem;
+  /* where the side panes stay: right below the frame's top bar, from the first pixel of scrolling */
+  --doc-top: 0px;
+  --doc-bottom: 0px;
+  --doc-gap: 0px; /* between a picked heading and --doc-top */
+  --doc-ink: color-mix(
+    in oklab,
+    var(--foreground) 84%,
+    var(--muted-foreground)
+  );
+}
+@media (min-width: 768px) and (min-height: 501px),
+  (min-width: 768px) and (pointer: fine) {
+  html:has(.fd-bar) :is(.doc-root, .jump-root) {
+    --doc-top: calc(var(--fd-titlebar) + 20px);
+    --doc-bottom: var(--fd-edge);
+  }
+}
+.doc-page {
+  display: flex;
+  align-items: flex-start;
+}
+.doc-side,
+.doc-toc {
+  position: sticky;
+  top: var(--doc-top);
+  flex-shrink: 0;
+  height: calc(100dvh - var(--doc-top) - var(--doc-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.doc-side {
+  width: var(--doc-side);
+  padding: 0.25rem 0.75rem 1.5rem 0;
+}
+.doc-main {
+  min-width: 0;
+  flex: 1;
+  padding: 0.25rem 2.5rem 3rem;
+}
+.doc-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.125rem;
+  padding: 0 0.625rem;
+  margin-bottom: 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: var(--fd-radius-md, 0.5rem);
+  color: var(--muted-foreground);
+  font-size: var(--doc-nav);
+}
+.doc-search:focus-within {
+  border-color: var(--ring);
+}
+.doc-search svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.doc-search input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  color: var(--foreground);
+  outline: none;
+}
+.doc-search kbd {
+  font: 0.6875rem var(--font-mono, monospace);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0 0.3rem;
+}
+.doc-group {
+  margin: 1.125rem 0.625rem 0.375rem;
+  font-size: var(--doc-small);
+  font-weight: 600;
+  color: var(--foreground);
+}
+.doc-side section:first-of-type .doc-group {
+  margin-top: 0;
+}
+:is(.doc-root, .doc-drawer) .doc-item {
+  display: flex;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: var(--doc-nav);
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.doc-root, .doc-drawer) .doc-item:hover {
+    color: var(--foreground);
+  }
+}
+:is(.doc-root, .doc-drawer) .doc-item.doc-sub {
+  margin-left: 0.75rem;
+  font-size: var(--doc-small);
+}
+:is(.doc-root, .doc-drawer) .doc-item[aria-current] {
+  background: var(--accent);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.doc-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.doc-read {
+  max-width: var(--doc-read);
+  margin: 0 auto;
+}
+.doc-title {
+  margin: 0.5rem 0 0.75rem;
+  font-size: var(--doc-title);
+  line-height: 1.1;
+  font-weight: 600;
+  /* tracked by size: the larger the type, the tighter; small headings stay open */
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+}
+.doc-desc {
+  margin: 0 0 0.625rem;
+  font-size: var(--doc-lead);
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.doc-meta {
+  margin: 0 0 1.75rem;
+  font-size: var(--doc-small);
+  color: var(--muted-foreground);
+}
+/* calm reading: plain monospace for code, no chips, no syntax colours, links underlined in the text colour */
+.doc-md.doc-md {
+  --tw-prose-body: var(--doc-ink);
+  --tw-prose-links: var(--foreground);
+  font-size: var(--doc-body);
+  line-height: 1.75;
+  /* a long word or link wraps instead of pushing the page sideways; code blocks keep their own scroll */
+  overflow-wrap: anywhere;
+}
+.doc-md :where(p, li) {
+  white-space: normal;
+}
+.doc-md :where(code):not(:where(pre *)) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--foreground);
+  font-size: 0.88em;
+}
+.doc-md pre {
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+}
+.doc-md a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in oklab,
+    var(--foreground) 35%,
+    transparent
+  );
+  text-underline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .doc-md a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+.doc-md :where(h1, h2, h3, h4) {
+  /* level with the side panes on desktop; just below the top bar on a phone */
+  scroll-margin-top: max(calc(var(--doc-top) + var(--doc-gap)), 1.25rem);
+  position: relative;
+  color: var(--foreground);
+  font-weight: 600;
+}
+.doc-md h1 {
+  letter-spacing: -0.02em;
+}
+.doc-md h2 {
+  margin: 2.5rem 0 0.75rem;
+  font-size: var(--doc-h2);
+  line-height: 1.25;
+  letter-spacing: -0.018em;
+}
+.doc-md h3 {
+  margin: 1.75rem 0 0.5rem;
+  font-size: var(--doc-h3);
+  letter-spacing: -0.01em;
+}
+.doc-md h4 {
+  letter-spacing: 0;
+}
+.doc-md .doc-anchor {
+  position: absolute;
+  left: -1.25rem;
+  padding-right: 0.5rem;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  opacity: 0;
+}
+.doc-md .doc-anchor:focus {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .doc-md :where(h2, h3, h4):hover .doc-anchor {
+    opacity: 1;
+  }
+}
+/* On this page, beside the doc */
+.doc-toc {
+  width: var(--doc-toc);
+  padding: 0.5rem 0 1.5rem 1.5rem;
+}
+.doc-toc-head {
+  margin: 0 0 0.75rem;
+  font-size: var(--doc-small);
+  font-weight: 600;
+}
+.doc-toc-list {
+  display: grid;
+}
+:is(.doc-root, .page-toc-root, .jump-root) .doc-toc-link {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-left: -0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--fd-radius-md, 0.5rem);
+  font-size: var(--doc-nav);
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.doc-root, .page-toc-root, .jump-root) .doc-toc-link:hover {
+    color: var(--foreground);
+  }
+}
+/* the section being read: the same soft pill as the open page in the list */
+:is(.doc-root, .page-toc-root, .jump-root) .doc-toc-link[aria-current] {
+  background: var(--accent);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.doc-root .doc-toc-link.doc-toc-sub {
+  padding-left: 1.375rem;
+}
+.doc-toc-sep {
+  height: 1px;
+  margin: 1.125rem 0 0.875rem;
+  background: var(--border);
+}
+.doc-actions {
+  display: grid;
+}
+:is(.doc-root, .page-toc-root) .doc-actions :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 0.5625rem;
+  padding: 0.3125rem 0;
+  font-size: var(--doc-small);
+  color: var(--muted-foreground);
+  text-align: left;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.doc-root, .page-toc-root) .doc-actions :is(a, button):hover {
+    color: var(--foreground);
+  }
+}
+.doc-actions svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex-shrink: 0;
+}
+/* Shipped > Jump to: the Docs outline's column and folded row, holding this month's weeks and earlier months */
+.jump-root .jump-link {
+  display: flex;
+  width: calc(100% + 0.5rem);
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+}
+.jump-root .doc-fold-body .jump-link {
+  width: calc(100% + 1rem);
+  padding-inline: 0.5rem;
+}
+.jump-group {
+  margin: 1rem 0 0.25rem;
+  font-size: var(--fd-t-11);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+:is(.doc-toc-head, .doc-fold-body > :first-child) + .jump-group,
+.doc-fold-body > .jump-group:first-child {
+  margin-top: 0.25rem;
+}
+.jump-dates {
+  margin-left: 0.375rem;
+  font-size: var(--doc-small);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.jump-count {
+  font-size: var(--doc-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+/* A card page's outline (OutlinedPage): the Docs outline folded into one row above the page, at every width */
+.page-toc-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.page-toc-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.page-toc-root .doc-toc-link {
+  width: calc(100% + 0.5rem);
+  text-align: left;
+}
+.page-toc-root .page-fold {
+  display: block;
+  flex-shrink: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.page-fold .doc-fold-body {
+  max-height: 50dvh;
+  overflow-y: auto;
+}
+/* the open list lines up with the bar's words, the current one in a pill */
+.page-fold .doc-fold-body .doc-toc-link {
+  width: calc(100% + 1rem);
+  padding-inline: 0.5rem;
+}
+/* the viewer's overlay Previous and Next (on touch screens) would sit over the open list; the header ones do not */
+.viewer-body:has(.page-fold[data-open]) > button {
+  display: none;
+}
+/* the outline folded into one row, when there is no room beside the doc */
+.doc-fold {
+  display: none;
+  margin: 0 0 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.doc-fold-bar {
+  display: flex;
+  width: 100%;
+  /* the heading beside it gives way, never the label */
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6875rem 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.doc-fold-bar svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.doc-fold-at {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.doc-fold[data-open] .doc-fold-caret {
+  transform: rotate(180deg);
+}
+.doc-fold-body {
+  padding: 0.25rem 0.875rem 0.625rem;
+  border-top: 1px solid var(--border);
+}
+.doc-fold-body :is(.doc-toc-link, .doc-actions a, .doc-actions button) {
+  padding: 0.4375rem 0;
+  font-size: 0.9375rem;
+}
+.doc-phonebar {
+  display: none;
+}
+.doc-drawer-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.25rem 1rem calc(1rem + env(safe-area-inset-bottom));
+}
+.doc-drawer-body .doc-item {
+  padding: 0.5rem 0.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+@media (max-width: 79.99rem) {
+  .doc-toc {
+    display: none;
+  }
+  .doc-fold {
+    display: block;
+  }
+}
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  .doc-root {
+    /* the phone top bar stays over the page */
+    --doc-top: calc(var(--phone-topbar) + env(safe-area-inset-top));
+    --doc-gap: 0.75rem;
+    --doc-title: 1.875rem;
+    --doc-lead: 1.0625rem;
+    --doc-body: 1.03125rem;
+  }
+  .doc-side {
+    display: none;
+  }
+  .doc-main {
+    padding: 0 0 2.5rem;
+  }
+  .doc-phonebar {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .doc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    height: 2.25rem;
+    padding: 0 0.8125rem;
+    border-radius: 999px;
+    background: var(--phone-glass, var(--muted));
+    box-shadow: var(--phone-glass-rim);
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+  .doc-pill svg {
+    width: 1.0625rem;
+    height: 1.0625rem;
+  }
+  .doc-pill-grow {
+    flex: 1;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  .doc-md .doc-anchor {
+    display: none;
+  }
+}
+
+/* Native feel on touch screens (mobile-native skill). */
+html {
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html[data-theme="paper"] {
+  color-scheme: light;
+}
+/* the app scrolls its own lists; the page itself never rubber-bands or pulls to refresh */
+html,
+body {
+  overscroll-behavior: none;
+}
+@media (pointer: coarse) {
+  /* a control is not text: no selection, no callout, no double-tap wait, and it answers while the finger is down */
+  :is(
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="switch"],
+    [role="option"],
+    summary
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  :is(button, a) img {
+    -webkit-user-drag: none;
+    -webkit-touch-callout: none;
+  }
+  .kx-app .ocf input.input.lbl {
+    font-size: 16px;
+    height: 44px;
+  }
+}
+/* Every control keeps its look but takes a tap of at least 44 px on a touch screen and 24 px with a mouse (WCAG 2.2 AA):
+   an invisible ::after grows the hit area around a smaller box. In the components layer so a positioning utility (absolute)
+   wins. Left out: links inside text (they sit between lines), and controls that draw their own ::after. */
+@layer components {
+  :root {
+    --hit: 24px;
+  }
+  @media (pointer: coarse) {
+    :root {
+      --hit: 44px;
+    }
+  }
+  :is(
+    button,
+    a[href],
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="switch"],
+    [role="option"],
+    [role="checkbox"],
+    summary,
+    .fd-hit
+  ):not(.fd-md a, [class*="after:"]) {
+    position: relative;
+  }
+  :is(
+    button,
+    a[href],
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="switch"],
+    [role="option"],
+    [role="checkbox"],
+    summary,
+    .fd-hit
+  ):not(.fd-md a, [class*="after:"])::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - var(--hit)) / 2));
+  }
+  /* a sideways-scrolling tab row clips what sticks out of it, so on a touch screen it makes room for its tabs' tap areas
+     without moving anything */
+  @media (pointer: coarse) {
+    :is(.tabs, .bar-tabs, [role="tablist"]) {
+      padding-block: 6px;
+      margin-block: -6px;
+    }
+    /* tight rows: a 44 px area would reach over the next control, so each takes only the room up to its neighbour */
+    .fd-actions {
+      --hit: 34px; /* 32 px icons, 2 px apart; the task actions and pen colours set theirs where they are drawn */
+    }
+    [role="tab"] ~ button {
+      --hit: 24px; /* a tab's close button, inside the tab */
+    }
+    :is(
+        [data-slot="trace-collapsible-content"],
+        [data-slot="trace-collapsible-trigger"]:is(
+          [data-open],
+          [data-panel-open]
+        )
+      ) {
+      --hit: 28px; /* a trace's call rows, 8 px apart */
+    }
+  }
+}
+
+/* The Front desk agent's face (Agent.tsx): a rendered body with live eyes. Transform and opacity only; list rows, tabs and
+   message headers pass `still`, so only the larger places move; reduced motion holds every face still. */
+.fd-agent {
+  --s: 24px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  vertical-align: middle;
+}
+.fd-agent-rig {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 92%;
+}
+.fd-agent-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+.fd-agent-eyes {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+  animation: fd-agent-look 7.4s infinite;
+}
+.fd-agent-eye {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
+  translate: -50% -50%;
+}
+.fd-agent-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  transform-origin: 50% 55%;
+  animation: fd-agent-blink 5.3s infinite;
+  background: radial-gradient(
+    60% 50% at 50% 40%,
+    #fffaf0,
+    #ffe2b8 60%,
+    #ffc98f
+  );
+  box-shadow:
+    0 0 calc(var(--s) * 0.05) calc(var(--s) * 0.008) rgb(255 196 130 / 0.75),
+    0 0 calc(var(--s) * 0.12) rgb(255 150 80 / 0.35);
+}
+.fd-agent-arc {
+  position: absolute;
+  left: -40%;
+  right: -40%;
+  top: 18%;
+  height: 52%;
+  border-radius: 999px 999px 0 0;
+  border: max(1.5px, calc(var(--s) * 0.024)) solid #ffe9c8;
+  border-bottom: 0;
+  opacity: 0;
+  transform: translateY(30%) scaleY(0.4);
+}
+.fd-agent-sig {
+  position: absolute;
+  right: 9%;
+  top: 9%;
+  width: max(5px, 13%);
+  height: max(5px, 13%);
+  border-radius: 50%;
+  transform: scale(0);
+  background: radial-gradient(
+    circle at 45% 40%,
+    #fff1e4 0 18%,
+    #ffb185 34%,
+    #e08455 62%,
+    #a8481f
+  );
+  box-shadow: 0 0 0 max(1px, calc(var(--s) * 0.022)) var(--background);
+}
+@keyframes fd-agent-look {
+  0%,
+  20% {
+    transform: translate(0, 0);
+  }
+  21.2%,
+  44% {
+    transform: translate(-4.5%, .6%);
+  }
+  45.2%,
+  61% {
+    transform: translate(4%, -.8%);
+  }
+  62.2%,
+  79% {
+    transform: translate(1%, 1%);
+  }
+  80.2%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+@keyframes fd-agent-blink {
+  0%,
+  91.5%,
+  96%,
+  100% {
+    transform: scaleY(1);
+  }
+  93.4% {
+    transform: scaleY(0.08) scaleX(1.12);
+  }
+}
+.fd-agent[data-state="working"] .fd-agent-eyes {
+  animation: fd-agent-scan 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.fd-agent[data-state="working"] .fd-agent-pill {
+  animation: none;
+  transform: scaleY(0.42);
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes fd-agent-scan {
+  0%,
+  100% {
+    transform: translate(-5%, 2.2%);
+  }
+  50% {
+    transform: translate(5%, 2.2%);
+  }
+}
+.fd-agent[data-state="needs"] .fd-agent-eyes {
+  animation: none;
+  transform: translate(0, -1%) scale(1.1);
+  transition: transform 0.38s cubic-bezier(0.3, 1.6, 0.45, 1);
+}
+.fd-agent[data-state="needs"] .fd-agent-sig {
+  transform: scale(1);
+  transition: transform 0.5s 0.12s cubic-bezier(0.3, 1.7, 0.45, 1);
+}
+.fd-agent[data-state="done"] .fd-agent-eyes {
+  animation: none;
+  transform: translate(0, -1%);
+}
+.fd-agent[data-state="done"] .fd-agent-pill {
+  animation: none;
+  opacity: 0;
+  transform: scaleY(0.05) translateY(-30%);
+  transition:
+    transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.18s 0.1s;
+}
+.fd-agent[data-state="done"] .fd-agent-arc {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform 0.42s 0.12s cubic-bezier(0.3, 1.5, 0.45, 1),
+    opacity 0.2s 0.12s;
+}
+/* Front desk's looks: renders with the eyes drawn in; the cabinet shuffles as letters go out */
+.fd-agent:is(
+    [data-agent="heirloom"],
+    [data-agent="cabinet"],
+    [data-agent="lantern"]
+  )
+  .fd-agent-sig {
+  right: 2%;
+  top: 2%;
+}
+.fd-agent:is(
+    [data-agent="heirloom"],
+    [data-agent="cabinet"],
+    [data-agent="lantern"]
+  )[data-state="working"]
+  .fd-agent-rig {
+  animation: fd-agent-shuffle 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes fd-agent-shuffle {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1%);
+  }
+  75% {
+    transform: translateX(1%);
+  }
+}
+/* Concierge: one golden key; it sways while working, lifts when it needs you, turns once when done */
+/* Front desk's live eyes on its eyeless renders: where each look's eyes sit, centre and size in % */
+.fd-agent[data-agent="heirloom"] {
+  --w: 6.4%;
+  --h: 12.5%;
+}
+.fd-agent[data-agent="heirloom"] [data-eye="l"] {
+  --x: 34.8%;
+  --y: 39.05%;
+}
+.fd-agent[data-agent="heirloom"] [data-eye="r"] {
+  --x: 59.8%;
+  --y: 39.05%;
+}
+.fd-agent[data-agent="cabinet"] {
+  --w: 11.7%;
+  --h: 5.9%;
+}
+.fd-agent[data-agent="cabinet"] [data-eye="l"] {
+  --x: 32.45%;
+  --y: 38.85%;
+}
+.fd-agent[data-agent="cabinet"] [data-eye="r"] {
+  --x: 62.05%;
+  --y: 38.85%;
+}
+.fd-agent[data-agent="lantern"] {
+  --w: 5%;
+  --h: 14%;
+}
+.fd-agent[data-agent="lantern"] [data-eye="l"] {
+  --x: 31.5%;
+  --y: 38%;
+}
+.fd-agent[data-agent="lantern"] [data-eye="r"] {
+  --x: 60.5%;
+  --y: 38%;
+}
+/* Front desk's live eyes move as the approved card showed them, a little wider and sooner than Concierge's; other states keep
+   their own motion */
+.fd-agent:is(
+    [data-agent="heirloom"],
+    [data-agent="cabinet"],
+    [data-agent="lantern"]
+  )[data-state="idle"]
+  .fd-agent-eyes {
+  animation: fd-post-look 5.6s infinite;
+}
+.fd-agent:is(
+    [data-agent="heirloom"],
+    [data-agent="cabinet"],
+    [data-agent="lantern"]
+  )[data-state="idle"]
+  .fd-agent-pill {
+  animation: fd-post-blink 4.2s infinite;
+}
+@keyframes fd-post-look {
+  0%,
+  18% {
+    transform: translate(0, 0);
+  }
+  20%,
+  42% {
+    transform: translate(-6%, 1%);
+  }
+  44%,
+  60% {
+    transform: translate(5.5%, -1%);
+  }
+  62%,
+  78% {
+    transform: translate(2%, 2%);
+  }
+  80%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+@keyframes fd-post-blink {
+  0%,
+  88%,
+  96%,
+  100% {
+    transform: scaleY(1);
+  }
+  91%,
+  93% {
+    transform: scaleY(0.08);
+  }
+}
+/* the Lantern's cubbies glow amber, so its eyes do too */
+.fd-agent[data-agent="lantern"] .fd-agent-pill {
+  background: radial-gradient(
+    60% 50% at 50% 40%,
+    #fff1c9,
+    #ffcf73 60%,
+    #ffb347
+  );
+}
+.fd-agent[data-agent="concierge"] {
+  --w: 3.05%;
+  --h: 8%;
+}
+.fd-agent[data-agent="concierge"] [data-eye="l"] {
+  --x: 43.54%;
+  --y: 25.62%;
+}
+.fd-agent[data-agent="concierge"] [data-eye="r"] {
+  --x: 56.57%;
+  --y: 25.62%;
+}
+.fd-agent[data-agent="concierge"] .fd-agent-sig {
+  right: 24%;
+  top: 4%;
+}
+.fd-agent[data-agent="concierge"][data-state="working"] .fd-agent-rig {
+  animation: fd-agent-sway 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.fd-agent[data-agent="concierge"][data-state="needs"] .fd-agent-rig {
+  transform: translateY(-3%);
+  transition: transform 0.45s cubic-bezier(0.3, 1.6, 0.45, 1);
+}
+.fd-agent[data-agent="concierge"][data-state="done"] .fd-agent-rig {
+  animation: fd-agent-turn 0.5s cubic-bezier(0.3, 1.6, 0.45, 1) 1;
+}
+@keyframes fd-agent-sway {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+@keyframes fd-agent-turn {
+  0% {
+    transform: rotate(0);
+  }
+  35% {
+    transform: rotate(7deg);
+  }
+  70% {
+    transform: rotate(-1.5deg);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+/* While Front desk is centre stage in a call (VoiceStage) it takes the chat's place; the chat stays mounted beside it, hidden,
+   so its place and drafts are kept for the chat button. */
+:has(> .fd-voice-stage) > .fd-voice-hide {
+  display: none !important;
+}
+/* Front desk's faces in a voice call: light and eye moves
+   on the eyeless render, no new artwork. The caller sets --lvl (Front desk's loudness) and --you (the person's), 0 to 1, each
+   frame; transform, opacity and size of small lights only. */
+.fd-agent[data-voice] {
+  --lvl: 0;
+  --you: 0;
+  --mx: 61.6%;
+  --my: 64.6%;
+}
+.fd-agent[data-agent="cabinet"][data-voice] {
+  --mx: 63%;
+  --my: 68%;
+}
+.fd-agent[data-agent="lantern"][data-voice] {
+  --mx: 59.6%;
+  --my: 65.6%;
+}
+.fd-agent[data-voice] .fd-agent-eyes {
+  animation: none;
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.fd-agent[data-voice] .fd-agent-pill {
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 0.2s;
+}
+.fd-agent[data-voice] .fd-agent-rig {
+  animation: none;
+  transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.fd-agent-halo {
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(224 132 85 / 0.34),
+    rgb(224 132 85 / 0)
+  );
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.fd-agent-mouth {
+  position: absolute;
+  left: var(--mx);
+  top: var(--my);
+  width: 15%;
+  height: 12%;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: radial-gradient(
+    60% 60% at 50% 45%,
+    #fffaf0,
+    #ffd9a8 55%,
+    #ff9f5e
+  );
+  box-shadow: 0 0 calc(var(--s) * 0.07) rgb(255 160 90 / 0.7);
+  opacity: 0;
+  transform: scaleY(calc(0.18 + 0.82 * var(--lvl)));
+}
+.fd-agent-dots {
+  position: absolute;
+  left: var(--mx);
+  top: var(--my);
+  translate: -50% -50%;
+  display: flex;
+  gap: calc(var(--s) * 0.025);
+  opacity: 0;
+}
+.fd-agent-dots i {
+  width: calc(var(--s) * 0.03);
+  height: calc(var(--s) * 0.03);
+  border-radius: 50%;
+  background: #ffd9a8;
+  box-shadow: 0 0 calc(var(--s) * 0.04) rgb(255 160 90 / 0.7);
+  animation: fd-voice-dot 1.2s infinite;
+}
+.fd-agent-dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.fd-agent-dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes fd-voice-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.fd-agent-letter {
+  position: absolute;
+  left: -14%;
+  top: 30%;
+  width: 26%;
+  opacity: 0;
+  transform: rotate(-14deg) translateX(30%);
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 0.3s;
+}
+.fd-agent[data-agent="concierge"]
+  :is(.fd-agent-mouth, .fd-agent-dots, .fd-agent-letter) {
+  display: none;
+}
+/* listening: leans in, eyes a little wider and up, the glow follows the person's voice */
+.fd-agent[data-voice="listening"] .fd-agent-halo {
+  opacity: calc(0.3 + 0.7 * var(--you));
+  transform: scale(calc(0.92 + 0.16 * var(--you)));
+}
+.fd-agent[data-voice="listening"] .fd-agent-rig {
+  transform: rotate(-3deg);
+}
+.fd-agent[data-voice="listening"] .fd-agent-eyes {
+  transform: translate(0, -2%) scale(1.12);
+}
+/* thinking: eyes up and narrowed, three dots in the cubby */
+.fd-agent[data-voice="thinking"] .fd-agent-eyes {
+  transform: translate(4%, -3.5%);
+}
+.fd-agent[data-voice="thinking"] .fd-agent-pill {
+  animation: none;
+  transform: scaleY(0.56);
+}
+.fd-agent[data-voice="thinking"] .fd-agent-dots {
+  opacity: 1;
+}
+/* speaking: the cubby lights as a mouth, as open as the voice is loud; the eyes lift with it */
+.fd-agent[data-voice="speaking"] .fd-agent-mouth {
+  opacity: 1;
+}
+.fd-agent[data-voice="speaking"] .fd-agent-eyes {
+  transform: translate(0, calc(-1.2% * var(--lvl)));
+}
+/* working on it: eyes on the letter as it leaves; the working dot */
+.fd-agent[data-voice="working"] .fd-agent-eyes {
+  transform: translate(-7%, 5%);
+}
+.fd-agent[data-voice="working"] .fd-agent-pill {
+  animation: none;
+  transform: scaleY(0.72);
+}
+.fd-agent[data-voice="working"] .fd-agent-letter {
+  opacity: 1;
+  transform: rotate(-14deg);
+}
+.fd-agent[data-voice="working"] .fd-agent-sig {
+  transform: scale(1);
+}
+/* interrupted: stops at once, round eyes, the mouth a line */
+.fd-agent[data-voice="interrupted"] .fd-agent-pill {
+  animation: none;
+  transform: scale(1.25, 0.7);
+}
+.fd-agent[data-voice="interrupted"] .fd-agent-mouth {
+  opacity: 0.9;
+  transform: scaleY(0.14);
+  transition: transform 0.08s;
+}
+/* can't hear you: dims, eyes flat and low, a red dot */
+.fd-agent[data-voice="error"] .fd-agent-body {
+  filter: brightness(0.72) saturate(0.7);
+}
+.fd-agent[data-voice="error"] .fd-agent-eyes {
+  transform: translate(0, 4%);
+}
+.fd-agent[data-voice="error"] .fd-agent-pill {
+  animation: none;
+  opacity: 0.8;
+  transform: scale(1.1, 0.18);
+}
+.fd-agent[data-voice="error"] .fd-agent-sig {
+  transform: scale(1);
+  background: radial-gradient(
+    circle at 45% 40%,
+    #ffe4e4 0 18%,
+    #f87171 45%,
+    #b91c1c
+  );
+}
+/* small faces: no glow halo, eyes a little bigger so they read */
+.fd-agent-still .fd-agent-pill {
+  box-shadow: none;
+}
+.fd-agent-still .fd-agent-eye {
+  scale: 1.5;
+}
+.fd-agent-still .fd-agent-arc {
+  border-width: 1px;
+}
+.fd-agent-still * {
+  animation: none !important;
+  transition: none !important;
+}
+/* one face moves at a time: the faces set these on <html> (faceHolds in Agent.tsx), as an html:has() over every face
+   restyled the whole page for each chat line */
+html[data-hold-rail-face] .rail-agent *,
+html[data-hold-desk-face] :is(.desk-agent, .phone-agent) * {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-agent * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The desktop's one type scale (12, 13, 14, 16, 22) and one corner scale (6, 10, 16, and round). Desktop Factory pages only: the phone keeps every size and corner as it is, and other screens (sign-in) keep Tailwind's sizes. */
+@media (min-width: 768px) and (min-height: 501px),
+  (min-width: 768px) and (pointer: fine) {
+  html:has(.kx-nav[data-factory]) {
+    --fd-t-10: 12px;
+    --fd-t-10-5: 12px;
+    --fd-t-11: 12px;
+    --fd-t-11-5: 12px;
+    --fd-t-12-5: 13px;
+    --fd-t-13-5: 13px;
+    --fd-t-15: 14px;
+    --fd-t-17: 16px;
+    --fd-t-20: 22px;
+    --fd-t-28: 22px;
+    --fd-task-status: 13px;
+    --fd-text-title: 22px;
+    --text-lg: 16px;
+    --text-xl: 22px;
+    --text-2xl: 22px;
+    --fd-r-4: 6px;
+    --fd-note-code: 13px;
+    --fd-card-title: 22px;
+    --fd-r-8: 6px;
+    --fd-r-9: 10px;
+    --fd-count-text: 12px;
+    --fd-answer-text: 14px;
+    --fd-answer-radius: 16px;
+    --fd-r-14: 16px;
+    --fd-r-18: 16px;
+    --fd-r-20: 16px;
+    --fd-radius-xl: 16px;
+    --fd-radius-frame: 10px;
+    --radius-sm-v: 6px;
+    --radius-md-v: 10px;
+    --radius-xl: 10px;
+    --radius-2xl: 16px;
+  }
+}
+
+/* A finished reply reads as text: its own line (who, how long, when) and its copy row show while the reply is pointed
+   at or focused, or its steps are open; the space stays, so nothing moves. Desktop
+   only: the phone keeps them as they are. */
+@media (min-width: 768px) and (min-height: 501px),
+  (min-width: 768px) and (pointer: fine) {
+  /* only where a pointer can hover: a touch screen keeps them in view */
+  @media (hover: hover) {
+    .fd-reply .fd-reply-meta {
+      opacity: 0;
+      transition: opacity 150ms var(--ease-strong-out);
+    }
+    .fd-reply:hover .fd-reply-meta,
+    .fd-reply:focus-within .fd-reply-meta,
+    .fd-reply:has([data-slot="trace-collapsible"][data-open]) .fd-reply-meta {
+      opacity: 1;
+    }
+  }
+}
+
+/* Settings › Appearance (task factory-appearance). Each choice sets its attribute only when it isn't the default, so the
+   default is today's page exactly. */
+html[data-accent] {
+  --primary: var(--look-accent-dark);
+  --ring: var(--look-accent-dark);
+  --sidebar-primary: var(--look-accent-dark);
+}
+html[data-theme="paper"][data-accent] {
+  --primary: var(--look-accent-paper);
+  --ring: var(--look-accent-paper);
+  --sidebar-primary: var(--look-accent-paper);
+}
+html[data-chat-font] .fd-md {
+  font-family: var(--look-chat-font);
+}
+/* Text size: the row-15 type scale above times the person's size, in whole pixels, on desktop Factory pages only (the
+   phone keeps its sizes). Corners keep their scale. */
+@supports (width: round(1.5px, 1px)) {
+  @media (min-width: 768px) and (min-height: 501px),
+    (min-width: 768px) and (pointer: fine) {
+    html[data-text-size]:has(.kx-nav[data-factory]) {
+      --fd-t-10: round(calc(12px * var(--fd-size)), 1px);
+      --fd-t-10-5: round(calc(12px * var(--fd-size)), 1px);
+      --fd-t-11: round(calc(12px * var(--fd-size)), 1px);
+      --fd-t-11-5: round(calc(12px * var(--fd-size)), 1px);
+      --fd-t-12-5: round(calc(13px * var(--fd-size)), 1px);
+      --fd-t-13-5: round(calc(13px * var(--fd-size)), 1px);
+      --fd-t-15: round(calc(14px * var(--fd-size)), 1px);
+      --fd-t-17: round(calc(16px * var(--fd-size)), 1px);
+      --fd-t-20: round(calc(22px * var(--fd-size)), 1px);
+      --fd-t-28: round(calc(22px * var(--fd-size)), 1px);
+      --fd-task-status: round(calc(13px * var(--fd-size)), 1px);
+      --fd-task-title: round(calc(14px * var(--fd-size)), 1px);
+      --fd-text-title: round(calc(22px * var(--fd-size)), 1px);
+      --fd-text-xs: round(calc(12px * var(--fd-size)), 1px);
+      --fd-text-sm: round(calc(13px * var(--fd-size)), 1px);
+      --fd-text-base: round(calc(14px * var(--fd-size)), 1px);
+      --fd-text-body: round(calc(16px * var(--fd-size)), 1px);
+      --fd-note-code: round(calc(13px * var(--fd-size)), 1px);
+      --fd-card-title: round(calc(22px * var(--fd-size)), 1px);
+      --fd-count-text: round(calc(12px * var(--fd-size)), 1px);
+      --fd-answer-text: round(calc(14px * var(--fd-size)), 1px);
+      --text-xs: round(calc(12px * var(--fd-size)), 1px);
+      --text-sm: round(calc(14px * var(--fd-size)), 1px);
+      --text-base: round(calc(16px * var(--fd-size)), 1px);
+      --text-lg: round(calc(16px * var(--fd-size)), 1px);
+      --text-xl: round(calc(22px * var(--fd-size)), 1px);
+      --text-2xl: round(calc(22px * var(--fd-size)), 1px);
+    }
+  }
+}
+
+/* A move between pages from the menu cross-fades the page (a View Transition, lib/kx-nav pageTransition); the rail is its
+   own layer, so it stays put. Kept short so the next page never waits on it; less motion turns it off (no transition). */
+.kx-nav[data-factory] {
+  view-transition-name: factory-rail;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 140ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

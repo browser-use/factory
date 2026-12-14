@@ -1,0 +1,38 @@
+name: Factory Gate
+on:
+  pull_request:
+    paths: ['factory-gate/**', '.github/workflows/factory-gate.yml']
+  push:
+    branches: [main]
+    paths: ['factory-gate/**', '.github/workflows/factory-gate.yml']
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: factory-gate
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: factory-gate/go.mod
+          cache-dependency-path: factory-gate/go.sum
+      - run: go build ./... && go vet ./... && go test ./...
+      - name: Package Lambda
+        if: github.event_name == 'push'
+        run: |
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -o bootstrap .
+          chmod 0755 bootstrap
+          zip "$RUNNER_TEMP/factory-gate.zip" bootstrap
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'push'
+        with:
+          name: factory-gate
+          path: ${{ runner.temp }}/factory-gate.zip
+          if-no-files-found: error

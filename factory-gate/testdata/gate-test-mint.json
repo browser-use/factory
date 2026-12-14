@@ -1,0 +1,6 @@
+{
+  "key": "fixture-key-not-for-deployment",
+  "iat": 1800000000,
+  "nonce": "FIXEDNONCE",
+  "token": "eyJlbWFpbCI6ImZhY3RvcnktdGVzdEBleGFtcGxlLmNvbSIsImVudiI6InN0YWdpbmciLCJleHAiOjE4MDAwMDAxMjAsIm5vbmNlIjoiRklYRUROT05DRSJ9.Is7XNSsxEWJsc5YxCxeFg-7OCMHSRVECY97HXtXG-dY"
+}

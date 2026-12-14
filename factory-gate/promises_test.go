@@ -1,0 +1,24 @@
+package main
+
+const (
+	promiseRequestBoundary   = "F01: Factory Gate rejects missing or invalid Vercel OIDC tokens with 403 'vercel oidc required' except for GET on the exact /api/gate/public-key path, and enforces methods and POST origins."
+	promiseGoogleFlow        = "F02: Google sign-in creates a Factory session only for active staff with a verified Google identity and a valid OAuth flow."
+	promisePasskeyLogin      = "F03: Only a verified Factory passkey elevates a session, and an address change clears that elevation."
+	promiseRegistration      = "F04: First passkeys require a valid window or the time-and-address-limited bootstrap, and spares require a fresh touch."
+	promiseRecovery          = "F05: Freshly verified admins manage and audit staff, can revoke another person's credentials and sessions for recovery, and can mark or unmark a credential for shorter sessions only on the account that owns it, with an audit record."
+	promiseSessions          = "F06: Owners can list and end individual sessions; freshly verified admins can also list active staff's live sessions but cannot end individual sessions for others. Last use is tracked at most every five minutes; the first passkey login fixes the lifetime at 12 hours for a short-marked credential or seven days otherwise, and later touches never change it."
+	promiseLambdaURL         = "F07: The Function URL preserves request data and returns separate cookies without calling the handler for malformed events."
+	promiseOrigins           = "F08: Factory credentials are scoped to the Factory host or its subdomains, and HTTPS origins are compared canonically."
+	promiseListLimit         = "F09: A bounded audit list returns at most the requested number of rows."
+	promiseForward           = "F10: Only passkey-verified sessions, and device keys for their listed reads, forward signed requests through /api/gate/fd/, without browser or Vercel OIDC credentials."
+	promiseForwardStreams    = "F11: Factory streams the first upstream event before that upstream response ends."
+	promiseApproval          = "F12: Only Approver can approve or choose on passkey cards, with a fresh touch and a signed statement bound to the answer."
+	promiseCrosstalkOff      = "F13: Only Approver can turn off crosstalk, with a fresh passkey touch."
+	promiseApprovalVector    = "F14: Gate approval signatures match the crosstalk v2 verifier's fixed vector."
+	promiseLinkPreview       = "F15: A caller with a valid Vercel OIDC token can request a rate-limited artifact preview without a session; only that route signs the preview capability."
+	promiseTestSignIn        = "F16: Only staging reads the test mint key or accepts a one-time, signed token for active factory-test staff; the resulting session is audited and still needs a passkey to forward with the test claim, except on a factory-ui branch preview (F19)."
+	promisePreviewSignIn     = "F19: Only a staging gate with previews on accepts the factory-ui preview environment's OIDC token, only from a factory-ui-git branch origin; there the test link signs factory-test in without a passkey for two hours, bound to its address, and that session works on previews alone, where no other session works and only the test sign-in, session check, sign-out and Front desk forward are served."
+	promisePreviewCodeSignIn = "F20: On a factory-ui branch preview only, a page may start a sign-in carrying a device nonce of 32 to 128 random base64url characters, never one used in the last day; only a one-time test link of the nonce-sign-in kind naming that nonce approves it, once, and then that page alone, from its own address, gets factory-test's preview session (F19) once, by the gate's cookie; one request waits at a time and lapses after five minutes."
+	promisePhoneKeys         = "F18: A phone key has a Face ID answer key, and a Mac key may have a Touch ID one (a voice key); besides a device key's reads it may run its owner's voice calls (the call paths, its own desk's conversation, and spoken JSON text to its own desk, nothing else), and answer a card only with that key's signature over the card and the exact answer, within a minute and once; it never approves with a passkey statement, never closes, backlogs or marks done, and is marked as a voice key and as a phone or not, with its name, in the envelope; a Mac voice key keeps the Mac helper release reads, a phone never has them."
+	promiseDevices           = "F17: A Mac or phone device key comes from passkey sign-in (or staging test sign-in); unless it is a voice key (F18) it can only GET Front desk approvals, notifications, whoami and (Mac only) the Mac helper's release, marked as a device in the envelope, from any address; it lists and ends with its owner's sessions, lapses 30 days after its last use and ends with the account generation."
+)

@@ -1,0 +1,6 @@
+[Unit]
+Description=Front desk service's port, held open across restarts so a deploy queues connections instead of refusing them
+[Socket]
+ListenStream=127.0.0.1:8420
+[Install]
+WantedBy=sockets.target

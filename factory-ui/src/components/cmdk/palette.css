@@ -1,0 +1,147 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: later page rules win by order, not specificity */
+/* ---------- ⌘K palette ---------- */
+.kx.kx-k {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: var(--scrim2);
+  backdrop-filter: blur(2px);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 9vh;
+  min-height: 0;
+}
+.kx-k .box {
+  width: min(780px, 94vw);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  overflow: hidden;
+  box-shadow: 0 24px 80px var(--shadow-lg);
+}
+.kx-k input {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  font: 15px var(--sans);
+  padding: 16px 18px;
+  outline: none;
+}
+.kx-k input:focus-visible {
+  outline: none;
+}
+.kx-k .res {
+  overflow: auto;
+  padding: 4px 6px 6px;
+}
+.kx-k .sh {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dim);
+}
+.kx-k .row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--r-in);
+  cursor: pointer;
+  font-size: 13px;
+}
+.kx-k .row.sel {
+  background: var(--raised);
+}
+.kx-k .tag {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.kx-k .main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.kx-k .main .t {
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  max-width: 70%;
+}
+.kx-k .ft {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 9px 18px;
+  border-top: 1px solid var(--line);
+}
+.kx-k .none {
+  padding: 24px 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .kx.kx-k {
+    padding: 8px 8px 0;
+  }
+  .kx-k .box {
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+  }
+  .kx-k input {
+    padding: 14px 16px;
+  }
+  .kx-k .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+    min-height: 44px;
+    padding: 6px 10px;
+  }
+  .kx-k .tag,
+  .kx-k .ft {
+    display: none;
+  }
+  .kx-k .main {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .kx-k .main .t {
+    max-width: 100%;
+  }
+}
+/* the sheet on a phone or a touch tablet: the touch screen's own text sizes, as in its menu and lists, which follow its
+   text-size setting */
+.kx-k-sheet .row {
+  font-size: var(--phone-ui, 14px);
+}
+.kx-k-sheet .sh {
+  font-size: var(--phone-small, 13px);
+}
+.kx-k-sheet {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kx-k-sheet .box {
+  flex: 1;
+  width: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.kx-k-sheet .ft {
+  display: none;
+}

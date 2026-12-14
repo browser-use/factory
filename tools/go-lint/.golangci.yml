@@ -1,0 +1,57 @@
+version: "2"
+run:
+  timeout: 10m
+  go: "1.27"
+  tests: false
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - errchkjson
+    - nilerr
+    - nilnesserr
+    - errorlint
+    - bodyclose
+    - noctx
+    - contextcheck
+    - rowserrcheck
+    - sqlclosecheck
+    - durationcheck
+    - gosec
+    - gocritic
+    - revive
+    - unparam
+    - unconvert
+    - usestdlibvars
+    - exhaustive
+    - nolintlint
+  settings:
+    errchkjson:
+      check-error-free-encoding: false
+    gosec:
+      includes: [G201, G202, G204, G301, G302, G304, G401, G402, G403, G501, G502, G503, G505]
+    staticcheck:
+      checks: ["SA*", "S1*", "ST*", "QF*", "-ST1000", "-ST1003", "-ST1020", "-ST1021", "-ST1022"]
+    revive:
+      rules:
+        - name: early-return
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: unused-receiver
+        - name: var-declaration
+        - name: receiver-naming
+        - name: unnecessary-stmt
+    exhaustive:
+      default-signifies-exhaustive: true
+  exclusions:
+    presets: []
+    generated: strict
+    warn-unused: true
+    rules:
+      # Usage and error text is shown to callers verbatim, so capitals and punctuation stay.
+      - linters: [staticcheck]
+        text: "^ST1005"

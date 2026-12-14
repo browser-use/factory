@@ -1,0 +1,22 @@
+[Unit]
+Description=Front desk service: status, conversation and messages for the internal dashboard's Factory > Front desk page
+Wants=factory-frontdesk.socket
+After=factory-frontdesk.socket
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=%h/.local/bin/frontdesk-service serve
+ExecReload=/bin/kill -HUP $MAINPID
+TimeoutStartSec=10min
+Restart=always
+RestartSec=5
+# The claude --bg daemon it starts must outlive a restart of this service; the service ends its own children itself.
+KillMode=process
+# The service answers every dashboard read, so on a busy VM it gets the CPU, disk and memory before the sessions and
+# builds beside it.
+CPUWeight=1000
+IOWeight=1000
+MemoryMin=2G
+MemoryLow=3G
+[Install]
+WantedBy=default.target

@@ -1,0 +1,20 @@
+{
+  "id": "/factory",
+  "name": "Front desk",
+  "short_name": "Front desk",
+  "start_url": "/factory",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1b1917",
+  "theme_color": "#1b1917",
+  "orientation": "any",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/icons/factory.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

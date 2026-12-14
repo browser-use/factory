@@ -1,0 +1,170 @@
+"""Run: python3 jobs/bash-guard/test_bash_guard.py. Only judges command text; nothing here is ever executed."""
+import unittest
+
+from bash_guard import check
+
+DENIED = [
+    "printf '%s' sample; pkill -f example; true",
+    "pkill -f x",
+    "pkill node",
+    "killall node",
+    "/usr/bin/pkill -f x",
+    "\\pkill -f x",
+    "true; pkill -f x",
+    "true && pkill -f x",
+    "false || pkill -f x",
+    "true | pkill -f x",
+    "sleep 1 & pkill -f x",
+    "(pkill -f x)",
+    "{ pkill -f x; }",
+    "echo $(pkill -f x)",
+    'echo "$(pkill -f x)"',
+    "echo `pkill -f x`",
+    "cat <(pkill -f x)",
+    "if true; then pkill -f x; fi",
+    "for i in 1 2; do pkill -f $i; done",
+    "true\npkill -f x",
+    "bash -c 'pkill -f x'",
+    "sh -lc \"pkill -f x\"",
+    "bash -c \"bash -c 'pkill -f x'\"",
+    "eval 'pkill -f x'",
+    "echo 'pkill -f x' | bash",
+    "bash <<< 'pkill -f x'",
+    "bash <<'EOF'\npkill -f x\nEOF",
+    "cat <<'EOF' | sh\npkill -f x\nEOF",
+    "cat <<EOF\n$(pkill -f x)\nEOF",
+    "sudo pkill -f x",
+    "sudo -u root pkill -f x",
+    "timeout 5 pkill -f x",
+    "timeout -s KILL 5 pkill -f x",
+    "nohup pkill -f x",
+    "env A=1 pkill -f x",
+    "A=1 pkill -f x",
+    "exec pkill -f x",
+    "ssh vm bash -s <<'EOF'\npkill -f x\nEOF",
+    "ssh vm 'cd /tmp; bash -s' <<'EOF'\npkill -f x\nEOF",
+    "ssh vm 'gh pr view 1; pkill -f x 2>&1 | tail -1; rm -f c'",
+    "ssh vm \"echo '\"; pkill -f x",
+    # kill -1 and the like
+    "kill -1",
+    "kill -- -1",
+    "kill -9 -1",
+    "kill -s TERM -1",
+    "kill 0",
+    "kill -9 0",
+    # kill of a finder's output
+    "kill $(pgrep -f x)",
+    'kill -9 "$(pgrep x)"',
+    "kill `pgrep x`",
+    "kill $(ps aux | grep x | awk '{print $2}')",
+    "kill $(lsof -ti :3000)",
+    "pids=$(pgrep x); kill $pids",
+    "for p in $(pgrep x); do kill $p; done",
+    "pgrep x | while read p; do kill $p; done",
+    "pgrep x | xargs kill",
+    "pgrep x | xargs -r kill -9",
+    "ps aux | grep x | awk '{print $2}' | xargs kill",
+    "pgrep x | xargs -n1 kill",
+    "pgrep x | xargs -I{} kill {}",
+    "pgrep x | xargs -I {} sh -c 'kill -9 {} ; pkill y'",
+    "cat pids | xargs kill",
+    r"find /proc -maxdepth 1 -exec kill {} \;",
+    "fuser -k 3000/tcp",
+    # Inside ssh: a pattern there kills that ssh shell too
+    "ssh vm 'pkill -f x'",
+    "ssh vm pkill -f x",
+    'ssh vm "pkill -f x"',
+    "ssh -i key -o IdentitiesOnly=yes vm.example.com 'cd /tmp; pkill -f x'",
+    "ssh vm 'kill $(pgrep x)'",
+    "ssh vm \"kill \\$(pgrep x)\"",
+    "ssh vm 'pgrep x | xargs kill'",
+    "ssh vm 'bash -c \"pkill -f x\"'",
+    "ssh vm <<'EOF'\npkill -f x\nEOF",
+    # Exact units only
+    "systemctl --user stop 'factory-*'",
+    # Substitutions inside a default value, past an empty heredoc delimiter, and real commands after a case
+    "kill ${PID:-$(pgrep x)}",
+    "echo ${PID:-$(pkill x)}",
+    "echo $(cat <<''\nhello\n\n); pkill -f x",
+    "case $a in b) pkill -f x;; esac",
+    # Unparseable text fails closed when it clearly matches
+    "pkill -f 'x",
+]
+
+ALLOWED = [
+    "ssh vm 'cat > notes.md' <<'EOF'\npkill -f x\nEOF",
+    "kill 1234",
+    "kill -9 1234",
+    "kill -TERM 1234 1235",
+    "kill -s TERM 1234",
+    "kill -HUP 1234",
+    "kill %1",
+    "kill $!",
+    "sleep 100 & kill $!",
+    "kill $PID",
+    "kill $(cat server.pid)",
+    "kill -0 1234",
+    "kill -0 $(pgrep x)",
+    "kill -l",
+    "ssh vm 'kill 1234'",
+    "ssh vm 'pgrep -a x'",
+    "systemctl --user stop factory-frontdesk",
+    "systemctl --user restart factory-frontdesk.service",
+    "systemctl --user status 'factory-*'",
+    "pgrep -a x",
+    "ps aux | grep x",
+    # Words in text
+    'git commit -m "pkill -f x is now denied"',
+    "git commit -m 'kill -1 and killall'",
+    'git commit -m "$(cat <<\'EOF\'\nDeny pkill -f x.\n\nkill $(pgrep x) too; don\'t.\nEOF\n)"',
+    "grep -rn 'pkill -f' skills",
+    "grep pkill file",
+    "rg killall jobs",
+    "echo pkill -f x",
+    "echo 'pkill -f x'",
+    "echo 'pkill -f x' > note.txt",
+    "cat > f.sh <<'EOF'\npkill -f x\nEOF",
+    "cat <<EOF > f.txt\npkill -f x\nEOF",
+    "# pkill -f x\nls",
+    "ls # pkill -f x",
+    "man pkill",
+    "which pkill",
+    "command -v pkill",
+    "gh pr create --body 'never kill -1 or pkill -f'",
+    "git log --grep=killall",
+    "xargs grep -n kill",
+    "ls | xargs grep kill",
+    "claude agents kill foo",
+    "tmux kill-session -t x",
+    "docker kill abc",
+    "find . -name '*kill*'",
+    "ssh vm 'grep -n pkill f'",
+    "ssh vm 'git commit -m \"pkill -f x\"'",
+    "ssh vm ls",
+    "ssh vm.example.com 'cd /tmp; ls' 2>&1 | tail -3",
+    "bash script.sh",
+    "echo 'pkill -f x' | cat",
+    "python3 - <<'EOF'\nprint('pkill -f x')\nEOF",
+    "echo it's",
+    "A=1 B=2 ls && echo done; true",
+    "echo $((1 + 2)) ${HOME} $?",
+    "2>&1 ls >/dev/null &",
+    'case "$tool" in pkill|killall) echo forbidden;; esac',
+    "echo ${HOME:-/tmp} ${a:-${b}}",
+]
+
+
+class Guard(unittest.TestCase):
+    def test_denied(self):
+        for cmd in DENIED:
+            with self.subTest(cmd):
+                self.assertIsNotNone(check(cmd))
+
+    def test_allowed(self):
+        for cmd in ALLOWED:
+            with self.subTest(cmd):
+                self.assertIsNone(check(cmd))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,634 @@
+@media (hover: hover) and (pointer: fine) {
+  .kx a.ul:hover {
+    text-decoration: underline;
+  }
+}
+/* The document scrolls, so Back restores position and iOS can collapse its URL bar. */
+.kx.kx-nav {
+  min-height: 0;
+  flex: none;
+  border-bottom: 1px solid var(--line2);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--chrome);
+}
+.kx-nav .in {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 18px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kx-nav .links {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kx-nav .in a,
+.kx-nav .in button {
+  font: 500 13px var(--sans);
+  color: var(--ink2);
+  padding: 6px 10px;
+  border-radius: var(--r-ctl);
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kx-nav .in a:hover,
+  .kx-nav .in button:hover {
+    color: var(--ink1);
+  }
+}
+.kx-nav a[aria-current="page"] {
+  color: var(--ink1);
+  background: var(--card2);
+}
+/* refetching data from before this visit; the delay keeps a quick 304 from flashing it */
+.kx-nav .upd {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12px var(--sans);
+  color: var(--ink3);
+  opacity: 0;
+  animation: kx-upd-in 0s 250ms forwards;
+}
+.kx-nav .upd::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: kx-upd-pulse 1.2s ease-in-out infinite;
+}
+@keyframes kx-upd-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes kx-upd-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kx-nav .upd::before {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .kx-nav .upd {
+    font-size: 0;
+    gap: 0;
+  }
+  /* the links scroll; fade their end so a cut-off item reads as scrolling, not as clipped */
+  .kx-nav .links {
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+}
+/* shared rail button (Settings, AI usage) */
+.kx-nav .in .thm {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  color: var(--ink3);
+}
+/* AI usage: the gauge takes the low-usage colour */
+.kx-nav .thm.usage[data-tone="amber"] {
+  color: var(--color-amber-500);
+}
+.kx-nav .thm.usage[data-tone="red"] {
+  color: var(--color-red-500);
+}
+.kx-nav .um {
+  position: relative;
+  flex: none;
+}
+.kx-nav .um > button {
+  font-size: 12px;
+  color: var(--ink3);
+  max-width: 30vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kx-nav .menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 180px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--card2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  box-shadow: 0 10px 30px var(--shadow);
+}
+.kx-nav .menu button {
+  text-align: left;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kx-nav .menu button:hover {
+    background: var(--card);
+  }
+}
+.kx-nav .um .ini {
+  display: none;
+}
+@media (max-width: 640px) {
+  .kx-nav .in {
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .kx-nav .in .links a {
+    padding: 12px 8px;
+  }
+  .kx-nav .um .nm {
+    display: none;
+  }
+  .kx-nav .um .ini {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--card2);
+    color: var(--ink2);
+    font-size: 12px;
+  }
+  .kx-nav .um > button {
+    padding: 4px;
+  }
+}
+.kx-app .wrap {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 8px 28px 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.kx-app .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 4px 0;
+  flex-wrap: wrap;
+}
+.kx-app .top h1 {
+  font: 600 15px var(--sans);
+  letter-spacing: -0.01em;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.kx-app .top h1 small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+.kx-app .top > span,
+.kx-app .top > .fd-bar-end > span {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.kx-app .bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.kx-app .bar .input {
+  width: 200px;
+}
+.kx-app .bar .sp {
+  flex: 1;
+}
+/* the tab row of a filter bar (PhoneList PhoneBar): no box of its own on a wider screen */
+.kx-app .bar-tabs {
+  display: contents;
+}
+.kx-app .card {
+  overflow: hidden;
+}
+.kx-app .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px var(--pad) 0;
+  flex-wrap: wrap;
+}
+.kx-app .head h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  line-height: 28px;
+}
+.kx-app .head > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kx-app .empty {
+  padding: 28px var(--pad);
+  color: var(--muted);
+}
+.kx-app .err {
+  color: var(--neg);
+}
+
+/* tables */
+.kx-app .tw {
+  overflow-x: auto;
+}
+.kx-app table.t {
+  width: 100%;
+  border-collapse: collapse;
+}
+.kx-app .t th {
+  text-transform: capitalize;
+  font: 500 12px var(--sans);
+  color: var(--ink3);
+  text-align: left;
+  padding: 14px 12px 10px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+/* a sortable header looks like the others until hovered or sorted */
+.kx-app .t th .sh {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.kx-app .t th[aria-sort] .sh {
+  color: var(--ink1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kx-app .t th .sh:hover {
+    color: var(--ink1);
+  }
+}
+.kx-app .t th .si {
+  margin-left: 4px;
+}
+.kx-app .t td {
+  padding: 9px 12px;
+  border-top: 1px solid var(--line2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.kx-app .t th:first-child,
+.kx-app .t td:first-child {
+  padding-left: var(--pad);
+}
+.kx-app .t th:last-child,
+.kx-app .t td:last-child {
+  padding-right: var(--pad);
+}
+.kx-app .t .wrapc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 520px;
+}
+@media (max-width: 640px) {
+  .kx-app .wrap {
+    padding: 4px 16px 60px;
+  }
+  .kx-app .bar .input {
+    width: 100%;
+  }
+}
+
+/* ---------- factory: issue lists and controls ---------- */
+.kx-app .rv tr.cur td {
+  background: var(--curbg);
+}
+.kx-app .rv tr.cur td:first-child {
+  box-shadow: inset 2px 0 0 var(--ink1);
+}
+.kx-app .ib {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 4px;
+  color: inherit;
+  white-space: nowrap;
+}
+.kx-app .ib[data-state="open"] {
+  background: var(--hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kx-app .ib:hover {
+    background: var(--hover);
+  }
+}
+.kx-app .sf {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.mi {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.kx-app .rv tr.picked td {
+  background: var(--curbg);
+}
+.kx-app .rv tr.picked td:first-child {
+  box-shadow: inset 4px 0 0 var(--steel);
+}
+.kx-app .t .prt {
+  display: block;
+  min-width: 260px;
+  color: var(--ink1);
+}
+.kx-app .ib svg {
+  flex-shrink: 0;
+}
+.kx-app .ocb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.kx-app button.ob {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kx-app .ocf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.kx-app .ocf input.input {
+  flex: 1 1 160px;
+  max-width: 320px;
+}
+.kx-app .ocf input.input.lbl {
+  height: 24px;
+  font-size: 12px;
+}
+.kx-app button.ul {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.kx-app .rv .t td {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.kx-app .iss > [data-slot="collapsible-trigger"] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+  cursor: pointer;
+  color: var(--ink1);
+}
+.kx-app .iss > [data-slot="collapsible-trigger"]::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-bottom: 2px;
+  border-right: 1.5px solid var(--ink3);
+  border-bottom: 1.5px solid var(--ink3);
+  transform: rotate(-45deg);
+  transition: transform var(--spring-time, 0.45s) var(--spring, ease-out);
+}
+.kx-app .iss > [data-slot="collapsible-trigger"][data-open]::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kx-app .iss > [data-slot="collapsible-trigger"]::before {
+    transition: none;
+  }
+}
+.kx-app .iss-sum {
+  margin: 6px 0 2px 14px;
+  color: var(--ink2);
+  font-size: 14px;
+  line-height: 1.45;
+  max-width: 70ch;
+  white-space: normal;
+}
+.kx-app .iss-abuse {
+  display: block;
+  margin-top: 4px;
+  color: var(--neg);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}
+/* the line under an Issues title: one line, there even when empty, so every row keeps one height */
+.kx-app .t .iss-line {
+  display: block;
+  height: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 18px;
+}
+.kx-app .t .iss-line > *,
+.kx-app .t .iss-line .ocb-meta > * {
+  display: inline;
+  margin: 0 8px 0 0;
+  white-space: nowrap;
+}
+.kx-app .iss-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  padding: var(--pad);
+}
+.kx-app .iss-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+.kx-app .iss-form textarea.input {
+  font: inherit;
+}
+.kx-app .iss-form .wide2 {
+  grid-column: 1 / -1;
+}
+.kx-app .iss-form .acts {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kx-app .t .file {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+/* Every Factory page draws its own phone header and drawer, so the top bar is hidden there on a phone. */
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  .kx.kx-nav[data-factory] {
+    display: none;
+  }
+}
+
+/* Factory pages use the phone scale from globals.css. */
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  html:has(.kx-nav[data-factory]) .kx-app .wrap {
+    padding: 8px var(--phone-gutter) calc(2rem + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app {
+    font-size: var(--phone-body);
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .bar {
+    gap: 8px;
+    font-size: var(--phone-ui);
+  }
+  /* the tabs take the row and scroll sideways; the filter button stays at its end */
+  html:has(.kx-nav[data-factory]) .kx-app .bar-tabs {
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .bar-tabs > .tabs {
+    width: max-content;
+    max-width: none;
+    overflow: visible;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .bar .input,
+  html:has(.kx-nav[data-factory]) .kx-app .bar button:not(.tab),
+  html:has(.kx-nav[data-factory]) .kx-app .bar select {
+    min-height: var(--phone-btn);
+    border-radius: 999px;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .bar button:not(.tab) {
+    font-size: var(--phone-ui);
+  }
+  /* fields stay at 16px: iOS Safari zooms in on a smaller one */
+  html:has(.kx-nav[data-factory]) .kx-app .bar .input,
+  html:has(.kx-nav[data-factory]) .kx-app .bar select {
+    font-size: 16px;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .bar .input {
+    width: 100%;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .card {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    /* stacked chart segments part in the colour behind them, here the page */
+    --seg-gap: var(--bg);
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .t th {
+    padding: 8px 0;
+    font-size: var(--phone-small);
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .t th + th {
+    padding-left: 12px;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .t td {
+    padding: 12px 0;
+    font-size: var(--phone-body);
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .dim {
+    font-size: var(--phone-small);
+  }
+}
+
+/* The list pages' filter row on a phone: the tabs stay, and the filter button
+   opens the remaining controls. The list itself is PhoneList. */
+.kx-app .bar .fbtn {
+  display: none;
+}
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  html:has(.kx-nav[data-factory]) .kx-app .bar:has(> .bar-filters) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  html:has(.kx-nav[data-factory])
+    .kx-app
+    .bar:not([data-filters-open])
+    > .bar-filters {
+    display: none;
+  }
+  html:has(.kx-nav[data-factory]) .kx-app .bar > .fbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--phone-btn);
+    padding: 0;
+    color: var(--ink2);
+  }
+}
+
+/* anchored to the avatar it opens from, the signed-in email on top, Sign out under a line */
+.kx-nav .menu {
+  transform-origin: top right;
+}
+.kx-nav .menu .who {
+  padding: 6px 8px 8px;
+  font-size: 12px;
+  color: var(--ink3);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.kx-nav .menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}
+
+.kx-nav .menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kx-nav .menu button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}

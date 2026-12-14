@@ -1,0 +1,916 @@
+openapi: 3.1.0
+info:
+  title: Factory Client API
+  version: '1'
+  description: >-
+    An app signs in with a passkey, then sends Authorization: Bearer <token>.
+    Send the site's Origin on sign-in and passkey step-up requests.
+    The owner can revoke the token in the factory's device settings.
+    Either access level can read; writes require act access and are subject to
+    the same desk, card, and account permissions as in the web desk.
+    Only the query parameters listed for an operation are accepted; unknown or
+    duplicate keys return 400.
+    JSON bodies must not repeat a member name.
+    Errors include 400 (bad query or body), 401 (invalid or revoked token),
+    403 (access denied), 404 (not found), and 405 (method not allowed).
+security: [{ appToken: [] }]
+paths:
+  /v1/signin/begin:
+    post:
+      summary: Begin app passkey sign-in
+      description: Takes no body.
+      security: []
+      responses:
+        '200':
+          description: Flow handle and WebAuthn request options for a discoverable passkey.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [flow, publicKey]
+                properties:
+                  flow: { type: string }
+                  publicKey: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Origin not allowed or client address missing. }
+  /v1/signin/finish:
+    post:
+      summary: Finish app passkey sign-in
+      description: Finish once within five minutes, from the same address and origin as the begin request.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device, flow, credential, name, access]
+              additionalProperties: false
+              properties:
+                device: { const: app }
+                flow: { type: string }
+                credential: { type: object, description: The WebAuthn assertion. }
+                name: { type: string, description: A printable device name of 1 to 64 characters after trimming. }
+                access: { enum: [read, act] }
+      responses:
+        '200': { $ref: '#/components/responses/SignedIn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Origin not allowed or passkey sign-in rejected. }
+  /v1/passkey/begin:
+    post:
+      summary: Begin passkey step-up (act only)
+      description: Takes no body. Use the returned options to request user verification with the owner's passkey.
+      responses:
+        '200':
+          description: WebAuthn request options for the app key owner's passkeys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Missing, invalid or expired app key. }
+        '403': { description: An act key, allowed origin, client address and registered passkey are required. }
+  /v1/passkey/finish:
+    post:
+      summary: Finish passkey step-up (act only)
+      description: Finish once within five minutes with the same key, address and origin. Does not renew the key or set a cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: The WebAuthn assertion itself (not wrapped in a credential field). }
+      responses:
+        '200':
+          description: Passkey touch refreshed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passkey_at]
+                properties:
+                  passkey_at: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Missing, invalid or expired app key. }
+        '403': { description: Access denied or the challenge or assertion was rejected. }
+  /v1/tasks:
+    get:
+      summary: List the tasks visible in the owner's Tasks and Workers views
+      responses:
+        '200': { $ref: '#/components/responses/Tasks' }
+  /v1/tasks/{id}:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    get:
+      summary: Read one visible task
+      responses:
+        '200': { $ref: '#/components/responses/Tasks' }
+  /v1/desks:
+    get:
+      summary: List desks the owner may see
+      responses:
+        '200': { $ref: '#/components/responses/ReadObject' }
+  /v1/cards:
+    get:
+      summary: Read the owner's waiting cards
+      responses:
+        '200':
+          description: Waiting cards, including cards marked passkey when an approval requires a passkey.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approvals: { type: array, items: { $ref: '#/components/schemas/Card' } }
+  /v1/cards/history:
+    get:
+      summary: List visible answered and open cards as in the web card history
+      responses:
+        '200':
+          description: Card history. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approvals: { type: array, items: { $ref: '#/components/schemas/Card' } }
+  /v1/cards/{id}/chat:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    get:
+      summary: Read a visible card's chat
+      responses:
+        '200': { $ref: '#/components/responses/ReadObject' }
+        '403': { description: Card is not visible to the owner. }
+    post:
+      summary: Send a message beside a card without approving it (act only)
+      requestBody: { $ref: '#/components/requestBodies/ChatMessage' }
+      responses:
+        '200':
+          description: Message sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answered: { type: string, description: Message status. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access and permission to answer the card are required. }
+        '404': { description: Card not found. }
+        '409': { description: The card no longer accepts the message. }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { description: Expected JSON or multipart form data. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/cards/{id}/hand-over:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      summary: Hand over an open card to one teammate (act only)
+      description: The web desk's hand-over permissions apply, including its admin requirement for ordinary accounts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [teammate]
+              additionalProperties: false
+              properties:
+                teammate: { type: string, pattern: '^[a-z0-9._-]{1,64}$', description: The teammate's desk ID. }
+      responses:
+        '200':
+          description: Card handed over.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CardMutation'
+                  - type: object
+                    properties:
+                      shared_with: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Insufficient access or the teammate cannot see this task. }
+        '404': { description: Card not found. }
+        '409': { description: The card cannot be handed over in its current state. }
+        '415': { description: Expected JSON. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/cards/{id}/take-back:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      summary: Take back an open card (act only)
+      description: The web desk's take-back permissions apply, including its admin requirement for ordinary accounts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: Card taken back.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardMutation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Insufficient access. }
+        '404': { description: Card not found. }
+        '409': { description: The card is no longer open. }
+        '415': { description: Expected JSON. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/cards/{id}/page:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    get:
+      summary: Read a card's HTML page
+      responses:
+        '200':
+          description: "The card's page: drawn by the factory, or the HTML page it was posted with."
+          content:
+            text/html: { schema: { type: string } }
+        '404': { description: Page not found. }
+  /v1/cards/{id}/answer:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      summary: Answer a card (act only)
+      description: >-
+        Only Admin may approve or choose on a card marked passkey. If the passkey touch is missing, older than five
+        minutes, or from another address, complete passkey step-up and retry the answer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              additionalProperties: false
+              properties:
+                kind: { enum: [approve, choose, changes] }
+                choice: { type: string, description: Choice letter for choose. }
+                text: { type: string, description: What should change for changes. }
+      responses:
+        '200': { description: Answer recorded. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: Access denied. For passkey_needed, call /v1/passkey/begin and /v1/passkey/finish, then retry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail: { type: string, example: passkey_needed }
+              example: { detail: passkey_needed }
+            text/plain: { schema: { type: string } }
+        '404': { description: Card not found. }
+  /v1/messages:
+    get:
+      summary: Read a desk conversation or task thread, newest first
+      parameters:
+        - { name: desk, in: query, schema: { type: string }, description: Defaults to the owner's desk and must be a desk they may read. }
+        - { name: task, in: query, schema: { type: string }, description: Restrict the conversation to this task's thread. }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: view, in: query, schema: { type: string, const: all }, description: Include every thread in one chronological list. Cannot be combined with task. }
+        - { name: live, in: query, schema: { type: string, const: '1' }, description: Include the running turn even before it has text. }
+      responses:
+        '200':
+          description: Conversation page. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Message' } }
+                  running: { type: boolean }
+                  total: { type: integer }
+                  offset: { type: integer }
+                  page_size: { type: integer }
+                  next: { type: integer, description: Offset of the next page if present. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Desk is not visible to the owner. }
+    post:
+      summary: Send a message to a desk or task thread (act only)
+      parameters:
+        - $ref: '#/components/parameters/Desk'
+        - { name: task, in: query, schema: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }, description: Reply in this task's thread. }
+        - { name: spoken, in: query, schema: { type: string, const: '1' }, description: Mark the message as words spoken in a call. }
+        - { name: shown, in: query, schema: { type: string, pattern: '^[0-9a-f]{8,64}$' }, description: ID of the armed read-back shown when the person spoke. }
+        - { name: shown_ms, in: query, schema: { type: string, pattern: '^[0-9]{1,6}$' }, description: Milliseconds from arming to the first transcript. Used only with a valid shown ID. }
+      requestBody: { $ref: '#/components/requestBodies/ChatMessage' }
+      responses:
+        '202': { $ref: '#/components/responses/AcceptedMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access and permission to use the desk and task are required. }
+        '404': { description: Desk or task not found. }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { description: Too many messages; retry later. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/voice/call:
+    post:
+      summary: Start or resume a voice call (act only)
+      description: >-
+        Uses the owner's saved voice context settings. No query parameters.
+        A new call clears the owner's previous pending read-back.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [engine]
+              description: "At most 33,792 bytes of JSON. The service checks these combinations too and answers 422 when they don't hold."
+              not: { anyOf: [{ required: [context, resume] }, { required: [opening, resume] }] }
+              allOf:
+                - if: { properties: { engine: { const: gpt-live } } }
+                  then: { required: [sdp], not: { required: [resume] } }
+                  else: { not: { required: [sdp] } }
+                - if: { required: [resume] }
+                  then: { required: [call] }
+              properties:
+                engine: { enum: [gpt-live, gemini-live] }
+                sdp: { type: string, pattern: '^v=0', description: WebRTC offer. Required for GPT-Live; omit for Gemini. }
+                call: { type: string, pattern: '^[A-Za-z0-9-]{8,64}$', description: Client's call ID. Use the same ID for turns and end reports. }
+                resume: { type: string, pattern: '^[A-Za-z0-9_.:/+=-]+$', description: Gemini session handle. Requires the original call ID. }
+                opening: { const: catchup, description: Request the prepared catch-up opening on a new Gemini call. }
+                context: { enum: [chat, voice], description: "New calls only, never with resume. Accepted for compatibility; apps always use the owner's saved setting." }
+      responses:
+        '200':
+          description: GPT-Live returns a WebRTC answer; Gemini returns a socket URL, token and setup. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  engine: { type: string }
+                  model: { type: string }
+                  sdp: { type: string }
+                  url: { type: string }
+                  token: { type: string }
+                  setup: { type: object }
+                  seed: { type: object, description: Optional initial message to send after setup. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '502': { description: Voice provider unavailable. }
+  /v1/voice/session:
+    post:
+      summary: Mint a short-lived transcription session (act only)
+      description: No request body or query parameters are needed.
+      responses:
+        '200':
+          description: Transcription session. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: { type: string }
+                  expires_at: { type: integer, description: Expiration in Unix seconds. }
+                  model: { type: string }
+        '502': { description: Voice provider unavailable. }
+  /v1/voice/turn:
+    post:
+      summary: Report a finished voice turn (act only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: At least one timing mark is required.
+              additionalProperties: false
+              required: [call, turn, engine]
+              properties:
+                call: { type: string }
+                turn: { type: integer, minimum: 1 }
+                engine: { enum: [gpt-live, gemini-live] }
+                message: { type: string, description: ID of the spoken message. }
+                now: { type: number, description: Current time in milliseconds on the client's monotonic clock. }
+                page:
+                  type: object
+                  description: Client timing marks in monotonic milliseconds.
+                  propertyNames: { enum: [speech_end, first_voice, handoff, sent, reply_seen, answer_voice, voice_end] }
+                  additionalProperties: { type: number, minimum: 0 }
+                desk:
+                  type: object
+                  description: Desk timing marks.
+                  propertyNames: { enum: [delivered, reply_start, reply_end] }
+                  additionalProperties: { type: string, format: date-time }
+                said: { type: string, description: Optional hex SHA-256 of the reply spoken by the engine. Requires message. }
+      responses:
+        '204': { description: Turn recorded. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/voice/end:
+    post:
+      summary: Report the end of a voice call (act only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [call, reason]
+              properties:
+                call: { type: string }
+                reason: { enum: [user, silence, engine, 'page closed'] }
+                detail: { type: string, maxLength: 200 }
+      responses:
+        '204': { description: End report accepted. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/voice/catchup:
+    get:
+      summary: Read catch-up for the owner's desk
+      responses:
+        '200':
+          description: Catch-up status and script. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  due: { type: boolean }
+                  away_hours: { type: integer }
+                  text: { type: string }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/voice/pending:
+    get:
+      summary: Read the owner's pending read-back
+      description: >-
+        To confirm a read-back, answer its card with POST /v1/cards/{id}/answer.
+        The usual card-answer rules apply; apps cannot answer passkey cards.
+        There is no v1 voice/pending/confirm endpoint, and spoken messages do not confirm a read-back for apps.
+      responses:
+        '200':
+          description: Pending read-back or null. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pending:
+                    type: [object, 'null']
+                    properties:
+                      id: { type: string }
+                      request_id: { type: string }
+                      card: { type: string, description: Card ID for the card-answer route. }
+                      title: { type: string }
+                      kind: { type: string }
+                      choice: { type: string }
+                      readback: { type: string }
+                      spoken: { type: boolean, const: false }
+                      armed: { type: boolean }
+                      spent: { type: boolean }
+                      armed_at: { type: string, format: date-time }
+                      expires_at: { type: string, format: date-time }
+  /v1/voice/pending/arm:
+    post:
+      summary: Arm the read-back displayed in a call (act only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id]
+              properties:
+                id: { type: string, description: Pending read-back ID (not the card ID). }
+      responses:
+        '204': { description: Read-back armed. }
+        '409': { description: The read-back is no longer waiting. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /v1/voice/pending/cancel:
+    post:
+      summary: Cancel the owner's pending read-back (act only)
+      requestBody:
+        description: An empty object can be sent; no body is required.
+        content:
+          application/json:
+            schema: { type: object, description: Extra fields may be present. }
+      responses:
+        '204': { description: No read-back remains pending. }
+  /v1/side-chats/{chat}:
+    parameters: [{ $ref: '#/components/parameters/ChatID' }, { $ref: '#/components/parameters/Desk' }]
+    get:
+      summary: Read a side chat's history and whether a reply is running
+      responses:
+        '200':
+          description: Side chat history.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  running: { type: boolean }
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        role: { enum: [user, assistant] }
+                        text: { type: string }
+                        at: { type: string, format: date-time }
+                        failed: { type: boolean }
+                        steps: { type: array, items: { type: object } }
+                        files: { type: array, items: { type: object } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: The owner cannot use this desk or side chats. }
+        '404': { description: Desk not found. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      summary: Send a message and start a side chat reply (act only)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/ChatUpload' }
+      responses:
+        '202':
+          description: Reply started. Follow it on the stream.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid, description: Side chat ID. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access and permission to use the desk and side chats are required. }
+        '404': { description: Desk not found. }
+        '409': { description: A reply is already running or the desk has no conversation to continue. }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { description: Too many concurrent replies. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/side-chats/{chat}/stream:
+    parameters: [{ $ref: '#/components/parameters/ChatID' }, { $ref: '#/components/parameters/Desk' }]
+    get:
+      summary: Follow a side chat reply
+      responses:
+        '200':
+          description: >-
+            Server-sent reply events contain the current reply as JSON (including running, failed, text, and steps).
+            The stream also sends heartbeats while the reply runs. It ends when the reply finishes or after at most
+            one minute; reconnect with a valid token to continue reading a running reply.
+          content:
+            text/event-stream: { schema: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: The owner cannot use this desk or side chats. }
+        '404': { description: Desk not found. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/notifications:
+    get:
+      summary: List the owner's recent bell notifications
+      responses:
+        '200': { $ref: '#/components/responses/ReadObject' }
+  /v1/push/devices:
+    post:
+      summary: Register an Apple push device
+      description: >-
+        Requires an act token and replaces any registration for the same device token with one for the caller.
+        APNs notifications carry a title, body, badge (the caller's waiting-card count), and url.
+        Registration works even when APNs delivery is not configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, topic, env]
+              additionalProperties: false
+              properties:
+                token: { $ref: '#/components/schemas/PushDeviceToken' }
+                topic: { type: string, description: An APNs topic allowed by the server configuration. }
+                env: { type: string, enum: [production, sandbox] }
+      responses:
+        '200':
+          description: Device saved.
+          content:
+            application/json:
+              schema: { type: object, required: [subscribed], properties: { subscribed: { type: boolean, const: true } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access required; test accounts cannot register devices. }
+        '415': { description: Expected JSON. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '500': { description: The device could not be saved. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/push/devices/remove:
+    post:
+      summary: Remove one of the caller's Apple push devices
+      requestBody: { $ref: '#/components/requestBodies/PushDevice' }
+      responses:
+        '200':
+          description: Removed is false if the token was not registered to the caller.
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: boolean } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access required; test accounts cannot remove devices. }
+        '415': { description: Expected JSON. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '500': { description: The device could not be removed. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/push/test:
+    post:
+      summary: Send a test notification to one of the caller's Apple push devices
+      requestBody: { $ref: '#/components/requestBodies/PushDevice' }
+      responses:
+        '200':
+          description: Sent is false if the caller has no matching device, APNs no longer knows the device, or APNs delivery is not configured.
+          content:
+            application/json:
+              schema: { type: object, required: [sent], properties: { sent: { type: boolean } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access required; test accounts cannot send a test push. }
+        '415': { description: Expected JSON. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '500': { description: Devices could not be read. }
+        '502': { description: APNs delivery failed. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/artifacts:
+    get:
+      summary: List visible reports and other artifacts
+      parameters:
+        - { name: tab, in: query, schema: { type: string, enum: [all, approvals, explainers, mockups, pdfs, media], default: all } }
+        - { name: q, in: query, schema: { type: string }, description: "Search the list; at most 200 bytes of UTF-8." }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 96, default: 48 } }
+      responses:
+        '200':
+          description: Artifact page. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { type: object } }
+                  total: { type: integer, description: Total matching artifacts before pagination. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /v1/artifacts/{id}:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    get:
+      summary: Read the visible artifact containing this file ID, including its versions
+      responses:
+        '200':
+          description: Artifact with its versions. Extra fields may be present.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item: { type: object }
+        '404': { description: Artifact not found. }
+  /v1/settings/voice:
+    get:
+      summary: Read the owner's voice settings
+      responses:
+        '200': { $ref: '#/components/responses/VoiceSettings' }
+    post:
+      summary: Update the owner's voice settings (act only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              anyOf: [{ required: [engine] }, { required: [chat_context] }]
+              properties:
+                engine: { enum: [gpt-live, gemini-live] }
+                chat_context: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/VoiceSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access required. }
+        '409': { description: Set up voice settings on the web desk first. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/settings/card-reminders:
+    get:
+      summary: Read the owner's card reminder interval
+      responses:
+        '200': { $ref: '#/components/responses/CardReminders' }
+    post:
+      summary: Update the owner's card reminder interval (act only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CardReminders' }
+      responses:
+        '200': { $ref: '#/components/responses/CardReminders' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: Act access required; the web desk's test-account restriction applies. }
+        '415': { description: Expected JSON. }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/files/{id}/{n}:
+    parameters: [{ $ref: '#/components/parameters/ID' }, { $ref: '#/components/parameters/FileIndex' }]
+    get:
+      summary: Read a file the person attached to a message
+      description: The id is the message's id and n the file's place in its files list, as the web desk reads it.
+      responses:
+        '200': { description: File bytes. }
+        '206': { description: Partial file bytes. }
+        '403': { description: Not a desk the person may read. }
+        '404': { description: File not found. }
+  /v1/media/{id}/{n}:
+    parameters: [{ $ref: '#/components/parameters/ID' }, { $ref: '#/components/parameters/FileIndex' }]
+    get:
+      summary: Read a file in a message
+      responses:
+        '200': { description: File bytes. }
+        '206': { description: Partial file bytes. }
+        '404': { description: File not found. }
+  /v1/media/{id}/{n}/preview:
+    parameters: [{ $ref: '#/components/parameters/ID' }, { $ref: '#/components/parameters/FileIndex' }]
+    get:
+      summary: Read a file preview
+      responses:
+        '200': { description: Preview bytes. }
+        '404': { description: Preview not found. }
+  /v1/events:
+    get:
+      summary: Watch for changes
+      responses:
+        '200':
+          description: >-
+            Server-sent cards, messages, or tasks events with data {}, plus heartbeat events.
+            A tasks event comes for a task the person can see after the change; a task moved off their desk shows on the next re-read.
+            The stream ends after at most a minute; reconnect, then re-read the lists, since changes during the gap are not replayed.
+          content:
+            text/event-stream: { schema: { type: string } }
+components:
+  securitySchemes:
+    appToken: { type: http, scheme: bearer }
+  requestBodies:
+    PushDevice:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [token]
+            additionalProperties: false
+            properties:
+              token: { $ref: '#/components/schemas/PushDeviceToken' }
+    ChatMessage:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [text]
+            additionalProperties: false
+            properties:
+              text: { type: string, minLength: 1, description: Non-blank text of at most 8192 UTF-8 bytes. }
+        multipart/form-data:
+          schema: { $ref: '#/components/schemas/ChatUpload' }
+  responses:
+    BadRequest: { description: Invalid query or body. }
+    SignedIn:
+      description: App bearer key and account email.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [key, email]
+            properties:
+              key: { type: string }
+              email: { type: string, format: email }
+    InvalidInput: { description: Invalid route parameter or body. }
+    TooLarge: { description: Text or attachments exceed the web desk's size limits. }
+    Unavailable: { description: The service is unavailable or could not complete the request. }
+    AcceptedMessage:
+      description: Message accepted.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: { type: string, description: Message ID. }
+    VoiceSettings:
+      description: The owner's current voice settings.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              engine: { enum: [gpt-live, gemini-live] }
+              chat_context: { type: boolean }
+    CardReminders:
+      description: The owner's current card reminder interval.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CardReminders' }
+    ReadObject:
+      description: Extra fields may be present.
+      content:
+        application/json:
+          schema: { type: object }
+    Tasks:
+      description: Visible tasks. For a single task read, the list is empty if the task is missing or not visible. Extra fields may be present.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              tasks:
+                type: array
+                items:
+                  type: object
+                  description: Extra fields may be present.
+                  properties:
+                    id: { type: string }
+  parameters:
+    ID: { name: id, in: path, required: true, schema: { type: string } }
+    FileIndex: { name: n, in: path, required: true, schema: { type: integer, minimum: 0 } }
+    ChatID: { name: chat, in: path, required: true, schema: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } }
+    Desk: { name: desk, in: query, schema: { type: string, pattern: '^[a-z0-9._-]{1,64}$' }, description: Defaults to the owner's desk and must be a desk they may use. }
+  schemas:
+    PushDeviceToken: { type: string, pattern: '^[0-9a-fA-F]{64,200}$', description: Case-insensitive hexadecimal APNs device token. }
+    ChatUpload:
+      type: object
+      additionalProperties: false
+      description: >-
+        Supply non-blank text or at least one file. Each file is a separate part named files.
+        Limits match the web desk: 5 files, 10 MiB per file, 25 MiB for the entire forwarded body
+        (including multipart overhead), and 8192 UTF-8 bytes for text.
+      properties:
+        text: { type: string }
+        files:
+          type: array
+          maxItems: 5
+          items: { type: string, format: binary }
+    CardMutation:
+      type: object
+      properties:
+        ok: { type: boolean }
+        ts: { type: string, description: Card ID. }
+    CardReminders:
+      type: object
+      required: [every]
+      additionalProperties: false
+      properties:
+        every: { enum: [hour, 4h, day, never] }
+    Card:
+      type: object
+      description: Extra fields may be present.
+      properties:
+        id: { type: string }
+        title: { type: string }
+        text: { type: string }
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              letter: { type: string }
+              label: { type: string }
+        recommend: { type: string }
+        approve_label: { type: string }
+        passkey: { type: boolean }
+    Message:
+      type: object
+      description: Extra fields may be present.
+      properties:
+        id: { type: string }
+        at: { type: string, format: date-time }
+        sender: { type: string }
+        role: { type: string }
+        text: { type: string, description: Message body. Front desk replies omit opening control tags. }
+        quiet: { type: boolean, default: false, description: Front desk marked this reply quiet. The web desk folds it away. }
+        hidden: { type: boolean, default: false, description: Front desk tidied this reply away. The web desk folds it under Earlier. }
+        auto: { type: boolean, default: false, description: Part of an automatic event. The web desk groups these items and shows non-quiet reply summaries. }
+        running: { type: boolean, default: false, description: This reply is still being written and might have no text yet. }
+        said: { type: boolean, default: false, description: A reply posted independently of a turn. }
+        earlier:
+          type: array
+          description: Previous versions of an edited reply, oldest first.
+          items: { type: string }
+        edited_at: { type: string, format: date-time }
+        files:
+          type: array
+          description: Files the person attached; read each with GET /v1/files/{message id}/{n}, n its place in this list.
+          items:
+            type: object
+            description: Extra fields may be present.
+            properties:
+              name: { type: string }
+              size: { type: integer }
+              type: { type: string }
+        media:
+          type: array
+          items:
+            type: object
+            description: Extra fields may be present.
+            properties:
+              id: { type: string }
+              n: { type: integer }
+              name: { type: string }
+              size: { type: integer }
+              type: { type: string }

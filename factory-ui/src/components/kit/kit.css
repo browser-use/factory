@@ -1,0 +1,484 @@
+/* Kit: one card skeleton and a few primitives every panel reuses (components/kit/index.tsx).
+   Rules: 3 text sizes, mono numerals for data, colour only for meaning (ok / warn / bad),
+   outer radius > inner radius > pills fully round. Product series colours stay inside charts. */
+
+/* ---------- tokens ---------- */
+:root {
+  /* type: caption, body, figure */
+  --k-fs-s: 11px;
+  --k-fs-m: 13px;
+  --k-fs-l: 20px;
+  --k-sans: var(--font-geist, "Geist"), ui-sans-serif, system-ui, sans-serif;
+  --k-mono:
+    var(--font-geist-mono, "Geist Mono"), ui-monospace, "SFMono-Regular", Menlo,
+    monospace;
+
+  /* surfaces, low to high: page, card, inset (sunk into the card), raised (buttons, tiles) */
+  --k-bg: #0a0a0a;
+  --k-s1: #141414;
+  --k-s0: #0b0b0b;
+  --k-s2: #222;
+  --k-line: rgb(255 255 255 / 0.08);
+  --k-line2: rgb(255 255 255 / 0.05);
+  --k-ink1: #ededed;
+  --k-ink2: #a1a1a1;
+  --k-ink3: #8a8a8a;
+  --k-off: rgb(255 255 255 / 0.13);
+
+  /* meaning; warn is a yellow amber, clear of the orange Browsers series */
+  --k-ok: #5fbf8f;
+  --k-warn: #e2b93b;
+  --k-bad: #f0604d;
+  --k-ok-bg: color-mix(in srgb, var(--k-ok) 14%, transparent);
+  --k-warn-bg: color-mix(in srgb, var(--k-warn) 15%, transparent);
+  --k-bad-bg: color-mix(in srgb, var(--k-bad) 15%, transparent);
+  --k-on-primary: #0a0a0a;
+  --k-primary: #ededed;
+
+  /* radius: card > inset > control; pills are round */
+  --k-r-card: 16px;
+  --k-r-in: 10px;
+  --k-r-ctl: 8px;
+  --k-r-pill: 999px;
+
+  /* spacing */
+  --k-sp-1: 4px;
+  --k-sp-2: 8px;
+  --k-sp-3: 12px;
+  --k-sp-4: 16px;
+  --k-pad: 20px;
+}
+html[data-theme="paper"] {
+  --k-bg: #f6f2ea;
+  --k-s1: #f2ede3;
+  --k-s0: #ebe4d7;
+  --k-s2: #e2d9c9;
+  --k-line: rgb(90 70 50 / 0.16);
+  --k-line2: rgb(90 70 50 / 0.1);
+  --k-ink1: #1e1915;
+  --k-ink2: #54473c;
+  --k-ink3: #6f6152;
+  --k-off: rgb(90 70 50 / 0.18);
+  --k-ok: #2b7d52;
+  --k-warn: #8c6b00;
+  --k-bad: #c2412d;
+  --k-ok-bg: color-mix(in srgb, var(--k-ok) 12%, transparent);
+  --k-warn-bg: color-mix(in srgb, var(--k-warn) 13%, transparent);
+  --k-bad-bg: color-mix(in srgb, var(--k-bad) 12%, transparent);
+  --k-on-primary: #f6f2ea;
+  --k-primary: #1e1915;
+}
+@media (max-width: 760px) {
+  :root {
+    --k-pad: 16px;
+  }
+}
+
+/* ---------- card ---------- */
+.k-card {
+  background: var(--k-s1);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-r-card);
+  color: var(--k-ink1);
+  font: var(--k-fs-m) / 1.45 var(--k-sans);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+/* pages that still give their panels the legacy .card class keep its behaviour (card keys, tooltips) but the kit look */
+.kx .card.k-card {
+  background: var(--k-s1);
+  border-color: var(--k-line);
+  border-radius: var(--k-r-card);
+}
+.k-head {
+  display: flex;
+  align-items: center;
+  gap: var(--k-sp-3);
+  padding: var(--k-pad) var(--k-pad) var(--k-sp-4);
+}
+.k-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--k-r-in);
+  display: grid;
+  place-items: center;
+  background: var(--k-s2);
+  border: 1px solid var(--k-line);
+  color: var(--k-ink1);
+}
+.k-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.k-icon.warn {
+  color: var(--k-warn);
+  border-color: var(--k-warn);
+  box-shadow: 0 0 12px var(--k-warn-bg);
+}
+.k-icon.bad {
+  color: var(--k-bad);
+  border-color: var(--k-bad);
+  box-shadow: 0 0 12px var(--k-bad-bg);
+}
+.k-hd {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.k-eye {
+  font: var(--k-fs-s) / 16px var(--k-mono);
+  color: var(--k-ink3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-eye > span + span::before {
+  content: "·";
+  margin: 0 0.6em;
+}
+.k-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--k-sp-2);
+  font: 500 var(--k-fs-l) / 26px var(--k-sans);
+  letter-spacing: -0.01em;
+  min-width: 0;
+}
+.k-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--k-sp-2);
+  align-self: flex-start;
+}
+/* actions drop under the meta when both do not fit on one line */
+.k-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-sp-3);
+  padding: var(--k-sp-3) var(--k-pad) var(--k-pad);
+  margin-top: auto;
+}
+.k-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--k-sp-2);
+  min-width: 0;
+  font: var(--k-fs-s) / 16px var(--k-mono);
+  color: var(--k-ink3);
+}
+.k-meta b {
+  color: var(--k-ink2);
+  font-weight: 500;
+}
+.k-acts {
+  display: flex;
+  gap: var(--k-sp-2);
+  flex: none;
+}
+
+/* ---------- number, pill, button ---------- */
+.k-num {
+  font-family: var(--k-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.k-mut {
+  color: var(--k-ink2);
+  font: var(--k-fs-m) var(--k-sans);
+  letter-spacing: 0;
+}
+.k-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--k-r-pill);
+  font: 500 var(--k-fs-s) / 1 var(--k-mono);
+  white-space: nowrap;
+  background: var(--k-s2);
+  color: var(--k-ink2);
+}
+.k-pill.ok {
+  background: var(--k-ok-bg);
+  color: var(--k-ok);
+}
+.k-pill.warn {
+  background: var(--k-warn-bg);
+  color: var(--k-warn);
+}
+.k-pill.bad {
+  background: var(--k-bad-bg);
+  color: var(--k-bad);
+}
+.k-pill > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.k-ok {
+  color: var(--k-ok);
+}
+.k-warn {
+  color: var(--k-warn);
+}
+.k-bad {
+  color: var(--k-bad);
+}
+.k-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--k-r-pill);
+  border: 1px solid var(--k-line);
+  background: var(--k-s2);
+  color: var(--k-ink1);
+  font: 500 var(--k-fs-m) var(--k-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-btn:hover {
+    border-color: var(--k-ink3);
+  }
+}
+.k-btn.primary {
+  background: var(--k-primary);
+  border-color: var(--k-primary);
+  color: var(--k-on-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-btn.primary:hover {
+    opacity: 0.9;
+  }
+}
+.k-btn:focus-visible {
+  outline: 2px solid var(--k-ink2);
+  outline-offset: 2px;
+}
+
+/* ---------- dot meter: lit ticks, unlit dots ---------- */
+.k-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+  min-width: 0;
+  color: var(--k-ink1);
+}
+.k-meter.ok {
+  color: var(--k-ok);
+}
+.k-meter.warn {
+  color: var(--k-warn);
+}
+.k-meter.bad {
+  color: var(--k-bad);
+}
+.k-meter.dim {
+  color: var(--k-ink2);
+}
+.k-meter > i {
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 5px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--k-off);
+}
+.k-meter > i.on {
+  height: 100%;
+  background: currentColor;
+}
+/* parts: three inks, brightest first */
+.k-meter > i.on.p1,
+.k-sw.p1 {
+  background: var(--k-ink2);
+  opacity: 0.75;
+}
+.k-meter > i.on.p2,
+.k-sw.p2 {
+  background: var(--k-ink3);
+  opacity: 0.6;
+}
+.k-sw {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--k-ink1);
+  flex: none;
+}
+.k-mkey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: var(--k-fs-s);
+  color: var(--k-ink2);
+}
+.k-mkey > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.k-mkey b {
+  font: 500 var(--k-fs-s) var(--k-mono);
+  color: var(--k-ink1);
+}
+
+/* ---------- inset key-value panel ---------- */
+.k-kv {
+  margin: 0 var(--k-pad);
+  padding: var(--k-sp-1) var(--k-sp-4);
+  background: var(--k-s0);
+  border: 1px solid var(--k-line2);
+  border-radius: var(--k-r-in);
+}
+.k-kv-h {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--k-sp-3);
+  padding: var(--k-sp-2) 0 var(--k-sp-1);
+  font: var(--k-fs-s) / 16px var(--k-mono);
+  color: var(--k-ink3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.k-kv-r {
+  display: grid;
+  grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--k-sp-3);
+  min-height: 32px;
+  font-size: var(--k-fs-m);
+}
+.k-kv-r + .k-kv-r {
+  border-top: 1px solid var(--k-line2);
+}
+.k-kv-r > .k {
+  color: var(--k-ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-kv-r > .v {
+  grid-column: 3;
+  text-align: right;
+  font-family: var(--k-mono);
+  white-space: nowrap;
+}
+.k-kv-r > .v small {
+  color: var(--k-ink3);
+  font-size: var(--k-fs-s);
+  margin-left: 0.6em;
+}
+
+/* ---------- stat ---------- */
+.k-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.k-stat > .k {
+  font-size: var(--k-fs-s);
+  color: var(--k-ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-stat > .v {
+  font: 500 var(--k-fs-l) / 28px var(--k-mono);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.k-stat > .s {
+  font: var(--k-fs-s) / 16px var(--k-mono);
+  color: var(--k-ink3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a row of stats split by hairlines; wraps to two columns on phones */
+.k-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0 var(--k-pad);
+  border-top: 1px solid var(--k-line);
+  border-bottom: 1px solid var(--k-line);
+}
+.k-stats > .k-stat {
+  padding: var(--k-sp-3) var(--k-sp-3) var(--k-sp-3) 0;
+}
+.k-stats > .k-stat + .k-stat {
+  padding-left: var(--k-sp-3);
+  border-left: 1px solid var(--k-line2);
+}
+@media (max-width: 760px) {
+  .k-stats {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .k-stats > .k-stat:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .k-stats > .k-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--k-line2);
+  }
+  .k-stats > .k-stat:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+}
+/* ---------- seg: a small switch inside a card ---------- */
+.k-seg {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-r-pill);
+  background: var(--k-s0);
+}
+.k-seg > button {
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--k-r-pill);
+  background: none;
+  color: var(--k-ink3);
+  font: var(--k-fs-s) / 20px var(--k-mono);
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-seg > button:not(.on):hover {
+    color: var(--k-ink1);
+  }
+}
+.k-seg > button.on {
+  background: var(--k-ink1);
+  color: var(--k-s0);
+}
+.k-seg > button:focus-visible {
+  outline: 2px solid var(--k-ink2);
+  outline-offset: 1px;
+}
