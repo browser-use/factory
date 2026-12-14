@@ -1,0 +1,112 @@
+#!/bin/bash
+set -euo pipefail
+name=${0##*/}
+{
+    printf '%s' "$name"
+    printf ' %q' "$@"
+    printf '\n'
+} >> "$STUB_STATE/argv"
+case $name in
+    defaults) [[ -f $STUB_STATE/gui ]] && id -un ;;
+    fdesetup)
+        if [[ -f $STUB_STATE/gui ]]; then printf '%s\n' 'FileVault is Off.'; else printf '%s\n' 'FileVault is On.'; fi
+        ;;
+    sw_vers) printf '%s\n' '16.0' ;;
+    sysctl)
+        case $2 in machdep.cpu.brand_string) printf '%s\n' 'Apple M-series' ;; hw.memsize) printf '%s\n' '17179869184' ;; esac
+        ;;
+    sshd)
+        [[ $1 == -T || $1 == -t ]] || exit 1
+        if [[ $1 == -T ]]; then
+            if [[ -s $STUB_STATE/ssh/00-key-only.conf && ! -e $STUB_STATE/ssh/override ]]; then
+                printf '%s\n' 'passwordauthentication no' 'kbdinteractiveauthentication no'
+            else
+                printf '%s\n' 'passwordauthentication yes' 'kbdinteractiveauthentication yes'
+            fi
+        fi
+        ;;
+    sudo)
+        if [[ ${1:-} == -n ]]; then shift; fi
+        if [[ $1 == shutdown ]]; then touch "$STUB_STATE/shutdown"; exit 0; fi
+        executable=$1
+        shift
+        # Root paths are backed by the temporary test directory.
+        translated=()
+        for arg in "$@"; do
+            case $arg in /etc/ssh/sshd_config.d/*) arg=$STUB_STATE/ssh/${arg##*/} ;; esac
+            translated+=("$arg")
+        done
+        if [[ $# == 0 ]]; then exec "$executable"; fi
+        exec "$executable" "${translated[@]}"
+        ;;
+    xcode-select)
+        [[ -f $STUB_STATE/xcode ]] && printf '%s\n' '/Applications/Xcode.app/Contents/Developer'
+        ;;
+    xcodebuild)
+        [[ -f $STUB_STATE/xcode ]] && printf '%s\n' 'Xcode 16.4' 'Build version 16F6'
+        ;;
+    codex|codex-code-mode-host|crosstalk|file-drop) printf '%s\n' "$name stub" ;;
+    ui-harness) [[ $1 == --version ]] && printf '%s\n' 'ui-harness 1.2.3' ;;
+    tart) [[ $1 == list ]] && cat "$STUB_STATE/tart-images" ;;
+    shasum) exec "$STUB_SHASUM_REAL" "$@" ;;
+    curl)
+        case " $* " in
+            *' -K - '*)
+                [[ ${STUB_GUI_JOB:-} == 1 ]]
+                headers=$(cat)
+                [[ $headers == *'header = "Authorization: Bearer '* ]]
+                if [[ -e $STUB_STATE/require-proxy ]]; then
+                    [[ $headers == *'header = "X-Proxy-Authorization: Bearer '* ]]
+                fi
+                printf '%s' '200'
+                exit 28 # The SSE stream timed out after receiving its HTTP status.
+                ;;
+            *'/health '*) printf '%s\n' ok ;;
+            *) exit 1 ;;
+        esac
+        ;;
+    execonnect)
+        [[ $1 == --state-dir && $3 == --socket ]]
+        case $5 in
+            serve)
+                chmod 770 "${4%/*}"
+                exec /usr/bin/python3 - "$4" <<'PYTHON'
+import socket
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+path.unlink(missing_ok=True)
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.bind(str(path))
+    sock.listen()
+    while True:
+        conn, _ = sock.accept()
+        conn.close()
+PYTHON
+                ;;
+            status)
+                [[ -S $4 ]]
+                /usr/bin/python3 - "$4" <<'PYTHON'
+import socket
+import sys
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.connect(sys.argv[1])
+PYTHON
+                printf '%s\n' 'Service: running'
+                if [[ -f $2/state.json ]]; then
+                    printf '%s\n' 'Enrollment: enrolled'
+                else
+                    printf '%s\n' 'Enrollment: unenrolled'
+                fi
+                ;;
+            enroll)
+                [[ -S $4 ]]
+                IFS= read -r token
+                [[ $token == ect_test-only ]]
+                printf '%s\n' 'enrolled' > "$2/state.json"
+                ;;
+            *) exit 1 ;;
+        esac
+        ;;
+    *) printf 'Unexpected stub %s\n' "$name" >&2; exit 1 ;;
+esac

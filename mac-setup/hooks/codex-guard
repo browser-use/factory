@@ -1,0 +1,43 @@
+#!/bin/bash
+# codex-guard: a Codex PreToolUse hook that keeps the Mac Mini's Codex workers small enough to send.
+# Every request carries a thread's history since its last compaction, and compaction counts tokens, not bytes, so
+# screenshots carried in a reused worker grow its requests until the API refuses them with HTTP 413, which stops it.
+# - followup_task is refused: each new ask goes to a fresh worker from spawn_agent.
+# - A worker whose rollout since its last compacted record is over CODEX_GUARD_MAX_HISTORY bytes (6 MiB) is refused
+#   every tool and told to end with a ROTATE: hand-over, which its parent continues in a fresh worker.
+# The main thread is left alone: crosstalk starts a new one when a turn fails for its size. Reads only the hook input
+# and the worker's own rollout; any failure lets the tool run.
+set -u -o pipefail
+exec 2>/dev/null # a hook's stderr reaches no one: every failure is a quiet exit 0
+max=${CODEX_GUARD_MAX_HISTORY:-6291456}
+case $max in '' | *[!0-9]* | ????????????????*) max=6291456 ;; esac # digits, under 16 of them
+in=$(cat) || exit 0
+tool=$(jq -r '.tool_name // ""' <<<"$in" 2>/dev/null) || exit 0
+agent=$(jq -r '.agent_id // ""' <<<"$in" 2>/dev/null) || exit 0
+transcript=$(jq -r '.transcript_path // ""' <<<"$in" 2>/dev/null) || exit 0
+
+deny() {
+	jq -n --arg r "Refused by codex-guard: $1" \
+		'{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+	exit 0
+}
+
+case $tool in
+*followup_task) # Codex names it collaborationfollowup_task
+	deny "a finished worker is never given a new ask, since its history keeps growing until requests fail with HTTP 413. Start a fresh worker with spawn_agent for this ask (a new task_name, a self-contained message). A correction for a worker that is still running goes by send_message." ;;
+esac
+[ -n "$agent" ] && [ -f "$transcript" ] || exit 0
+
+# A rollout line is {"timestamp":…,["ordinal":…,]"type":…,"payload":…}; -o keeps a long record out of the output.
+found=$(LC_ALL=C grep -n -o -E '^\{"timestamp":"[^"]*",("ordinal":[0-9]+,)?"type":"compacted"' "$transcript")
+[ $? -le 1 ] || exit 0 # 1 is no compaction yet; more is a failed read
+last=${found##*$'\n'} # the last match: "<line number>:<match>"
+last=${last%%:*}
+size=$(($(wc -c <"$transcript"))) || exit 0 # $((…)) drops the padding macOS wc adds
+if [ -n "$last" ]; then
+	before=$(head -n "$((last - 1))" "$transcript" | wc -c) || exit 0
+	size=$((size - before))
+fi
+[ "$size" -gt "$max" ] || exit 0
+mb() { awk -v b="$1" 'BEGIN { printf "%.1f", b / 1048576 }'; }
+deny "this worker's history is $(mb "$size") MB since its last compaction, over the $(mb "$max") MB limit after which requests fail with HTTP 413. Run no more tools here. End your turn now with a final answer that starts \"ROTATE:\" and gives the task's request id, its goal, what is done (with evidence), the open tabs and files it owns and the next step, so your parent continues it in a fresh worker."

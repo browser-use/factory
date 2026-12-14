@@ -1,0 +1,80 @@
+# Copy to ~/.config/factory-mac/mac-setup.conf or set MAC_SETUP_CONF.
+# Lines are literal KEY=value. Use "#" on its own comment line.
+# Surround values with double quotes to preserve leading or trailing spaces.
+# Only a leading ~/ or $HOME/ expands. Tool sources accept HTTPS URLs or
+# local paths. Relative sources resolve beside this config file.
+# Supply SHA-256 pins from a source you trust.
+
+# LaunchAgent label prefix. AGENT_HOME holds work, logs, and the app socket.
+LABEL_PREFIX=com.example.factory
+AGENT_HOME=~/.local/state/factory-mac
+# Broker agent name, Codex sandbox mode, and existing instructions file.
+AGENT_FROM=example-agent
+AGENT_SANDBOX=workspace-write
+AGENT_INSTRUCTIONS=~/.config/factory-mac/instructions.txt
+# AGENT_APPROVER=~/.config/factory-mac/approver.json
+# AGENT_APPROVAL_FROM=example-approver
+# AGENT_GATES=~/.config/factory-mac/gates.txt
+
+BROKER_URL=https://broker.example.com
+# Use a path that requires the agent bearer token.
+BROKER_CHECK_PATH=/v1/events?after=0
+AGENT_TOKEN_ITEM=example-agent-token
+# Set a header item with setup.sh secret-set before running step 5.
+# BROKER_HEADER_NAME=X-Proxy-Authorization
+# BROKER_HEADER_PREFIX="Bearer "
+# BROKER_HEADER_ITEM=example-proxy-token
+
+# Set to 0 if your hosting provider's web console needs SSH passwords.
+SSH_KEY_ONLY=1
+# Optional executable path or command name. It must print ok without changing state.
+# MAC_TOOLS_CHECK=~/.local/bin/mac-tools-check
+# MAC_TOOLS_APP=Example Mac Tools.app
+# MAC_TOOLS_FDA=1
+
+# Leave XCODE_VERSION unset to accept any working Xcode.
+# XCODE_VERSION=16.4
+# CODEX_SRC=/path/to/codex
+# CODEX_SHA256=
+# CODE_MODE_HOST_SRC=/path/to/codex-code-mode-host
+# CODE_MODE_HOST_SHA256=
+# CROSSTALK_SRC=/path/to/crosstalk
+# CROSSTALK_SHA256=
+# jq already on PATH is accepted.
+# JQ_SRC=/path/to/jq
+# JQ_SHA256=
+
+# Enable the Codex followup_task guard and the UI harness MCP server.
+GUARD=0
+UI_HARNESS=0
+# UI_HARNESS_SRC=/path/to/ui-harness
+# UI_HARNESS_SHA256=
+# UI_HARNESS_VERSION=1.2.3
+
+# Enable installation of the pinned Tart archive into ~/Applications.
+TART=0
+# The SHA pins the .tar.gz containing tart.app.
+# TART_SRC=/path/to/tart.tar.gz
+# TART_SHA256=
+
+FILE_DROP=0
+# Build file-drop with Go 1.25 or newer. Use a dedicated data directory.
+# FILE_DROP_SRC=/path/to/file-drop
+# FILE_DROP_SHA256=
+# FILE_DROP_DIR=~/file-drop
+# FILE_DROP_PORT=8080
+# Comma-separated key prefixes. Files are served at /files/<key>.
+# FILE_DROP_PREFIXES=builds,recordings
+# EXECONNECT_SRC=/path/to/execonnect
+# EXECONNECT_SHA256=
+
+# Enable the image-presence check. Use build-image.sh to create the image.
+BUILD_IMAGE=0
+# BUILD_IMAGE_NAME=build-base
+# BUILD_TART_HOME=~/.tart
+# BUILD_SOURCE_TART_HOME=~/.tart
+
+# Supply the approved file locally. The script never downloads rules.
+# RULES_SRC=/path/to/approved-rules
+# RULES_FILE=~/.config/factory-mac/instructions.txt
+# RULES_SHA256=

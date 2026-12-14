@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>@LABEL_PREFIX@.file-drop</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@BIN_DIR@/file-drop</string>
+        <string>-dir</string>
+        <string>@FILE_DROP_DIR@</string>
+        <string>-listen</string>
+        <string>127.0.0.1:@FILE_DROP_PORT@</string>
+        <string>-prefixes</string>
+        <string>@FILE_DROP_PREFIXES@</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>Umask</key>
+    <integer>63</integer>
+    <key>StandardOutPath</key>
+    <string>@AGENT_HOME@/logs/file-drop.log</string>
+    <key>StandardErrorPath</key>
+    <string>@AGENT_HOME@/logs/file-drop.log</string>
+</dict>
+</plist>

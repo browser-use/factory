@@ -1,0 +1,27 @@
+#!/usr/bin/python3
+"""Model CLI reads and the security -i command protocol, including missing items."""
+import os
+from pathlib import Path
+import shlex
+import sys
+
+state = Path(os.environ["STUB_STATE"])
+args = sys.argv[1:]
+with (state / "argv").open("a") as log:
+    print("security", *args, file=log)
+if os.environ.get("STUB_GUI_JOB") != "1":
+    sys.exit(51)
+if args == ["-i"]:
+    parsed = shlex.split(sys.stdin.readline())
+    assert parsed[:2] == ["add-generic-password", "-U"]
+    item = parsed[parsed.index("-s") + 1]
+    (state / ("keychain." + item)).write_text(parsed[parsed.index("-w") + 1])
+elif args[0] == "find-generic-password":
+    item = args[args.index("-s") + 1]
+    path = state / ("keychain." + item)
+    if not path.exists():
+        sys.exit(44)
+    if "-w" in args:
+        print(path.read_text())
+else:
+    sys.exit(1)

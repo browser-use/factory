@@ -1,0 +1,50 @@
+#!/bin/bash
+# Sourced by the LaunchAgent wrappers in the logged-in session.
+set +x
+umask 077
+PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
+BROKER_URL='' AGENT_TOKEN_ITEM='' BROKER_HEADER_NAME='' BROKER_HEADER_PREFIX='' BROKER_HEADER_ITEM='' AGENT_HOME=''
+agent_env=$HOME/.config/factory-mac/agent.env
+if [[ ! -r $agent_env ]]; then
+    printf '%s\n' "agent-env: missing $agent_env. Run setup.sh run 7." >&2
+    return 1
+fi
+while IFS= read -r line; do
+    key=${line%%=*}
+    value=${line#*=}
+    case $key in
+        BROKER_URL|AGENT_TOKEN_ITEM|BROKER_HEADER_NAME|BROKER_HEADER_PREFIX|BROKER_HEADER_ITEM|AGENT_HOME)
+            printf -v "$key" '%s' "$value" ;;
+        *) printf '%s\n' "agent-env: invalid key in $agent_env." >&2; return 1 ;;
+    esac
+done < "$agent_env"
+if [[ -z $BROKER_URL || -z $AGENT_TOKEN_ITEM || -z $AGENT_HOME ]]; then
+    printf '%s\n' "agent-env: incomplete $agent_env. Run setup.sh run 7." >&2
+    return 1
+fi
+
+read_login_secret() {
+    local password
+    if ! password=$(/usr/bin/security find-generic-password -s "$1" -w "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null) ||
+        [[ -z $password || $password =~ [[:cntrl:]] ]]; then
+        printf 'agent-env: cannot read Keychain item %s. Check the login Keychain is unlocked and run this job in the GUI session.\n' "$1" >&2
+        return 1
+    fi
+    printf '%s' "$password"
+}
+
+CROSSTALK_TOKEN=$(read_login_secret "$AGENT_TOKEN_ITEM") || return 1
+CROSSTALK_URL=${BROKER_URL%/}
+CROSSTALK_EXTRA_HEADERS=''
+if [[ -n $BROKER_HEADER_NAME ]]; then
+    if [[ ! $BROKER_HEADER_NAME =~ ^[A-Za-z0-9_-]+$ || -z $BROKER_HEADER_ITEM ]]; then
+        printf '%s\n' 'agent-env: invalid proxy header configuration.' >&2
+        return 1
+    fi
+    header_secret=$(read_login_secret "$BROKER_HEADER_ITEM") || return 1
+    CROSSTALK_EXTRA_HEADERS="$BROKER_HEADER_NAME: $BROKER_HEADER_PREFIX$header_secret"
+    unset header_secret
+fi
+export CROSSTALK_URL CROSSTALK_TOKEN CROSSTALK_EXTRA_HEADERS

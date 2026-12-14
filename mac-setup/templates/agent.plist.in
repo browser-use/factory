@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Installed tool pin fingerprint: @CROSSTALK_PIN_TAG@ -->
+    <key>Label</key>
+    <string>@LABEL_PREFIX@.agent</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@BIN_DIR@/agent-codex</string>
+        <string>@AGENT_FROM@</string>
+        <string>@AGENT_SANDBOX@</string>
+        <string>@AGENT_INSTRUCTIONS@</string>
+        <string>@AGENT_APPROVER@</string>
+        <string>@AGENT_APPROVAL_FROM@</string>
+        <string>@AGENT_GATES@</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>60</integer>
+    <key>Umask</key>
+    <integer>63</integer>
+    <key>StandardOutPath</key>
+    <string>@AGENT_HOME@/logs/agent.log</string>
+    <key>StandardErrorPath</key>
+    <string>@AGENT_HOME@/logs/agent.log</string>
+</dict>
+</plist>

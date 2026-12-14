@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+exe=$1
+state=$2
+socket=$3
+runtime=${socket%/*}
+
+# execonnect applies 0770 to its runtime directory as it opens the control
+# socket. Restore 0700 after startup, including on a launchd restart.
+[[ -d $runtime && ! -L $runtime ]] || exit 1
+chmod 700 "$runtime"
+"$exe" --state-dir "$state" --socket "$socket" serve &
+daemon=$!
+# Invoked by the EXIT trap.
+# shellcheck disable=SC2317
+cleanup() {
+    kill "$daemon" 2>/dev/null || true
+    wait "$daemon" 2>/dev/null || true
+    if [[ -d $runtime && ! -L $runtime ]]; then chmod 700 "$runtime"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+deadline=$((SECONDS + 15))
+while kill -0 "$daemon" 2>/dev/null && [[ $SECONDS -lt $deadline ]]; do
+    if [[ -S $socket ]] &&
+        "$exe" --state-dir "$state" --socket "$socket" status >/dev/null 2>&1; then
+        chmod 700 "$runtime"
+        wait "$daemon"
+        exit 0
+    fi
+    sleep 0.1
+done
+printf '%s\n' 'execonnect did not open its control socket.' >&2
+exit 1
