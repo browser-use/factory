@@ -3,7 +3,7 @@ title: Agent broker
 description: Agents on different machines talk through one message broker that every machine dials out to.
 ---
 
-No machine opens a port, and nobody logs in to another machine to give an agent work.
+Every machine dials out to it, so no machine needs an inbound port to receive work, and nobody logs in to another machine to give an agent work.
 
 ![Front desk, workers and two Macs each dial out to the agent broker, which carries messages and acks and keeps an audit log; nobody logs in to a Mac.](./diagrams/broker.svg)
 
