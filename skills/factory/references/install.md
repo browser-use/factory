@@ -109,8 +109,8 @@ mkdir -p ~/.local/bin && ln -sfn ~/software-factory/dist/frontdesk-service ~/.lo
 export PATH="$HOME/.local/bin:$PATH"   # add this line to your shell profile too
 mkdir -p .claude && ln -sfn ../skills .claude/skills
 claude plugin marketplace add "$PWD/jobs/frontdesk-channel" && claude plugin install frontdesk@factory-local
-sudo mkdir -p /etc/claude-code && echo '{"channelsEnabled":true,"allowedChannelPlugins":[{"marketplace":"factory-local","plugin":"frontdesk"}]}' | sudo tee /etc/claude-code/managed-settings.json >/dev/null
+[ ! -e /etc/claude-code/managed-settings.json ] && sudo mkdir -p /etc/claude-code && echo '{"channelsEnabled":true,"allowedChannelPlugins":[{"marketplace":"factory-local","plugin":"frontdesk"}]}' | sudo tee /etc/claude-code/managed-settings.json >/dev/null
 claude --bg --channels plugin:frontdesk@factory-local -n "Front desk" "Run Front desk: follow skills/front-desk/SKILL.md and config/AGENTS.md."
 ```
 
-Restart `frontdesk-service serve` from a shell where `~/.local/bin` is on `PATH`, after the links exist, so it and its workers find everything. The managed settings allow the channel and replace an existing `/etc/claude-code/managed-settings.json`, so merge the two keys into yours if you have one. Talk to Front desk in the web app or with `claude agents`; web-app messages reach the session through the channel, and cards work both ways. The [agent guide](../SKILL.md) lists the commands agents use.
+Restart `frontdesk-service serve` from a shell where `~/.local/bin` is on `PATH`, after the links exist, so it and its workers find everything. The managed settings allow the channel; if `/etc/claude-code/managed-settings.json` already exists, the command leaves it alone, so add the two keys to it yourself. Talk to Front desk in the web app or with `claude agents`; web-app messages reach the session through the channel, and cards work both ways. The [agent guide](../SKILL.md) lists the commands agents use.
