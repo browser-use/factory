@@ -1,0 +1,1 @@
+{"name":"factory-local","owner":{"name":"factory"},"plugins":[{"name":"frontdesk","source":"./frontdesk","description":"One-way channel: dashboard messages for Front desk"}]}

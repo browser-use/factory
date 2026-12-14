@@ -1436,11 +1436,10 @@ func mainValidated(registrations []Registration, validate func() error) {
 
 	blobURL := env("FRONTDESK_BLOB_URL", "")
 	tasks.blobs = newR2Blobs(blobURL)
-	primaryChannel := os.Getenv("FRONTDESK_CHANNEL_URL")
-	if _, err := os.Stat(tasks.watchdog); err == nil && primaryChannel == "" {
-		primaryChannel = channelURL
-	}
-	d := newDeliverer(tasks, primaryAdminLogin, filepath.Join(state, "delivered.jsonl.ok"), primaryChannel, chanKey)
+	// Hourly desk checks run only with a watchdog or a configured channel, so a fresh install without Front desk raises no alert.
+	_, watchdogErr := os.Stat(tasks.watchdog)
+	deskCheck := watchdogErr == nil || os.Getenv("FRONTDESK_CHANNEL_URL") != ""
+	d := newDeliverer(tasks, primaryAdminLogin, filepath.Join(state, "delivered.jsonl.ok"), env("FRONTDESK_CHANNEL_URL", channelURL), chanKey)
 	d.alerts = tasksDB(home)
 	d.busy = func() bool {
 		_, busy := frontDeskState(filepath.Join(home, ".claude", "sessions"), frontDesk)
@@ -1473,10 +1472,7 @@ func mainValidated(registrations []Registration, validate func() error) {
 		checker.Tasks, checker.StartCheck = nil, nil
 	}
 	alertLoops := alertBackground(shell, checker).loops()
-	var loops []func(context.Context)
-	if primaryChannel != "" {
-		loops = append(loops, d.run)
-	}
+	loops := []func(context.Context){d.run}
 	githubOn := githubEnabled()
 	if githubOn {
 		loops = append(loops, track.run)
@@ -1635,7 +1631,7 @@ func mainValidated(registrations []Registration, validate func() error) {
 		push:          push,
 		desksDir:      state,
 		chanKey:       chanKey,
-		skipDeskCheck: primaryChannel == "",
+		skipDeskCheck: !deskCheck,
 		startWorker: func(id, title, brief, asker, about, model string) error {
 			args := []string{id, "-title", title, "-brief", brief, "-asker", asker, "-about", about}
 			if model != "" {
