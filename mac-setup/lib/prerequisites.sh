@@ -51,8 +51,8 @@ scan() {
         line=${line%%#*}
         if (( depth < 16 )) && [[ $line =~ ^[[:space:]]*Include[[:space:]=]+(.*)$ ]]; then
             line=${BASH_REMATCH[1]}
-            # Follow simple paths and globs. sshd handles quoted and escaped paths.
-            case $line in *[\"\'\\]*) continue ;; esac
+            # Follow simple paths and globs; a quoted or escaped path can't be followed here, so fail closed.
+            case $line in *[\"\'\\]*) exit 12 ;; esac
             IFS=$' \t\r' read -r -a patterns <<< "$line"
             for pattern in "${patterns[@]}"; do
                 [[ $pattern == /* ]] || pattern=${ssh_dir}/$pattern
@@ -75,6 +75,7 @@ SCAN
     case $result in
         0) return 0 ;;
         10) detail="sshd has Match blocks; key-only can't be proven for every connection: remove them or set SSH_KEY_ONLY=0 and check by hand" ;;
+        12) detail="sshd has an Include with a quoted or escaped path this check can't follow: make it a plain path or set SSH_KEY_ONLY=0 and check by hand" ;;
         *) detail='Cannot read sshd configuration. Run sudo -v, then setup.sh check 3.' ;;
     esac
     return 1

@@ -159,8 +159,13 @@ for ssh_file in "$STUB_STATE/sshd_config" "$STUB_STATE/ssh/vendor.conf" "$STUB_S
 done
 output=$("$setup" check 3) || fail "$output"
 assert '^PASS 3 ssh:' "$output"
+original=$(cat "$STUB_STATE/sshd_config")
+printf '%s\n' "$original" 'Include "ssh-extra/quoted dir/*.conf"' > "$STUB_STATE/sshd_config"
+if output=$("$setup" check 3); then fail 'sshd quoted Include passed check'; fi
+assert 'quoted or escaped path' "$output"
+printf '%s\n' "$original" > "$STUB_STATE/sshd_config"
 rm "$STUB_STATE/ssh/00-key-only.conf"
-printf '%s\n' 'PASS SSH check rejects Match Address in main, drop-in, and included configs and accepts commented directives'
+printf '%s\n' 'PASS SSH check rejects Match Address in main, drop-in, and included configs fails closed on quoted Includes, and accepts commented directives'
 
 image_builder=$repo/build-image.sh
 printf -v digest '%064d' 0
