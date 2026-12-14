@@ -16,13 +16,14 @@ check_login() {
 
 check_grants() {
     [[ -n ${MAC_TOOLS_CHECK:-} ]] || { detail='MAC_TOOLS_CHECK is unset.'; return 3; }
-    local panes='Accessibility and Screen Recording' output
+    local panes='Accessibility and Screen Recording' output app_name
     [[ $MAC_TOOLS_FDA == 0 ]] || panes='Accessibility, Screen Recording, and Full Disk Access'
     [[ -n ${MAC_TOOLS_APP:-} ]] || { detail='Set MAC_TOOLS_APP to the app that needs privacy grants.'; return 1; }
-    detail="In the Mac's screen-sharing or web desktop, open System Settings › Privacy & Security › $panes and enable $MAC_TOOLS_APP only."
+    app_name=${MAC_TOOLS_APP##*/}
+    detail="In the Mac's screen-sharing or web desktop, open System Settings › Privacy & Security › $panes and enable $app_name only."
     # A configured command name or an executable path. Its contents are never evaluated as shell code.
     output=$("$MAC_TOOLS_CHECK" 2>/dev/null) && [[ $output == ok ]] || return 2
-    detail="$MAC_TOOLS_APP reports ok."
+    detail="$app_name reports ok."
 }
 
 ssh_policy() { printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no'; }

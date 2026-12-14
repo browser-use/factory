@@ -82,17 +82,66 @@ apply_guard() {
 }
 
 ui_config() {
-    local command
+    local command app_path=
     [[ -e $codex_config || -L $codex_config ]] || return 1
     [[ -f $codex_config && -r $codex_config ]] && command=$(toml_quote "$BIN_DIR/ui-harness") || return 2
-    EXPECTED_UI_COMMAND=$command awk '
+    if [[ -n ${MAC_TOOLS_APP:-} ]]; then
+        app_path=$(toml_quote "$MAC_TOOLS_APP") || return 2
+    fi
+    EXPECTED_UI_COMMAND=$command EXPECTED_UI_APP=$app_path UI_APP_PATH=${MAC_TOOLS_APP:-} awk '
+        BEGIN {
+            app = ENVIRON["EXPECTED_UI_APP"]
+            quote = sprintf("%c", 39)
+            literal = quote "[^" quote "]*" quote
+            string = "(\"([^\"\\\\]|\\\\.)*\"|" literal ")"
+            env_key = "([A-Za-z0-9_-]+|\"[^\"\\\\]*\"|" literal ")"
+            trailer = "^[[:space:]]*(#.*)?$"
+        }
+        # Read one string-valued environment variable and keep the rest of the line.
+        function env_assignment(line,    key, value) {
+            if (!match(line, "^[[:space:]]*" env_key "[[:space:]]*=[[:space:]]*"))
+                return 0
+            key = substr(line, 1, RLENGTH)
+            sub(/^[[:space:]]*/, "", key)
+            sub(/[[:space:]]*=[[:space:]]*$/, "", key)
+            if (key ~ /^"/ || index(key, quote) == 1)
+                key = substr(key, 2, length(key) - 2)
+            line = substr(line, RLENGTH + 1)
+            if (!match(line, "^" string) || seen_env[key]++)
+                return 0
+            value = substr(line, 1, RLENGTH)
+            if (key == "BH_COMPUTER_USE_COMMAND") {
+                if (value != app && value != quote ENVIRON["UI_APP_PATH"] quote)
+                    return 0
+                ++app_values
+            }
+            env_rest = substr(line, RLENGTH + 1)
+            return 1
+        }
+        function inline_env(line) {
+            while (env_assignment(line)) {
+                if (env_rest ~ /^[[:space:]]*}[[:space:]]*(#.*)?$/)
+                    return 1
+                if (!sub(/^[[:space:]]*,/, "", env_rest))
+                    return 0
+                line = env_rest
+            }
+            return 0
+        }
         /^[[:space:]]*\[[[:space:]]*mcp_servers[.]ui_harness[[:space:]]*\][[:space:]]*(#.*)?$/ {
             ++tables
             in_ui = 1
+            in_env = 0
+            next
+        }
+        app && /^[[:space:]]*\[[[:space:]]*mcp_servers[[:space:]]*[.][[:space:]]*ui_harness[[:space:]]*[.][[:space:]]*env[[:space:]]*\][[:space:]]*(#.*)?$/ {
+            ++env_forms
+            in_env = 1
+            in_ui = 0
             next
         }
         /^[[:space:]]*\[/ {
-            in_ui = 0
+            in_ui = in_env = 0
         }
         in_ui && /^[[:space:]]*command[[:space:]]*=/ {
             sub(/^[^=]*=[[:space:]]*/, "")
@@ -107,11 +156,25 @@ ui_config() {
             ++args
             next
         }
-        /ui_harness/ || (in_ui && $0 !~ /^[[:space:]]*(#.*)?$/) { conflict = 1 }
+        app && in_ui && /^[[:space:]]*env[[:space:]]*=[[:space:]]*[{]/ {
+            ++env_forms
+            sub(/^[^{]*[{]/, "")
+            if (!inline_env($0)) conflict = 1
+            next
+        }
+        in_env && $0 !~ trailer {
+            if (!env_assignment($0) || env_rest !~ trailer) conflict = 1
+            next
+        }
+        /ui_harness/ || ((in_ui || in_env) && $0 !~ trailer) { conflict = 1 }
         END {
             if (conflict) exit 2
+            if (!tables && env_forms) exit 2
             if (!tables) exit 1
-            exit (tables == 1 && commands == 1 && args == 1 ? 0 : 2)
+            if (tables != 1 || commands != 1 || args != 1) exit 2
+            if (!app) exit 0
+            if (!env_forms) exit 3
+            exit (env_forms == 1 && app_values == 1 ? 0 : 2)
         }
     ' "$codex_config"
 }
@@ -123,34 +186,56 @@ ui_version_matches() {
         [[ $version == "$UI_HARNESS_VERSION" || $version == "ui-harness $UI_HARNESS_VERSION" ]]
 }
 
+ui_app_verified() {
+    [[ -n ${MAC_TOOLS_APP:-} ]] || return 0
+    detail="Build or install the Mac tools app at $MAC_TOOLS_APP."
+    [[ -d $MAC_TOOLS_APP ]] || return 1
+    detail="The signature on $MAC_TOOLS_APP failed codesign --verify --strict. Rebuild or re-sign the app."
+    codesign --verify --strict "$MAC_TOOLS_APP" >/dev/null 2>&1
+}
+
 check_ui() {
     local rc=0
     [[ $UI_HARNESS == 1 ]] || { detail='UI_HARNESS=0.'; return 3; }
     detail='Install ui-harness in step 4 and set UI_HARNESS_VERSION to the expected version.'
     ui_version_matches || return 1
+    ui_app_verified || return 1
     detail="Set [mcp_servers.ui_harness] in $codex_config to $BIN_DIR/ui-harness with args = [\"mcp\"]."
     ui_config || rc=$?
     if [[ $rc == 2 ]]; then
         detail="Fix the existing ui_harness entry in $codex_config. Use [mcp_servers.ui_harness] with the command path $BIN_DIR/ui-harness and args = [\"mcp\"]."
     fi
-    [[ $rc == 0 ]] || return 1
+    if [[ $rc != 0 ]]; then
+        if [[ -n ${MAC_TOOLS_APP:-} ]]; then
+            detail="$detail Set BH_COMPUTER_USE_COMMAND to the string \"$MAC_TOOLS_APP\" under [mcp_servers.ui_harness.env]."
+        fi
+        return 1
+    fi
     detail="ui-harness $UI_HARNESS_VERSION is configured for Codex MCP."
 }
 
 apply_ui() {
-    local rc=0 command block
-    ui_version_matches || return 1
+    local rc=0 command app_path block=
+    ui_version_matches && ui_app_verified || return 1
     ui_config || rc=$?
     case $rc in
         0) return 0 ;;
-        2) return 1 ;; # The existing table needs an in-place correction by its owner.
+        1)
+            command=$(toml_quote "$BIN_DIR/ui-harness") || return 1
+            printf -v block '%s\n%s\n%s' '[mcp_servers.ui_harness]' "command = $command" 'args = ["mcp"]'
+            ;;
+        3) ;; # The existing entry matches and only needs the env table.
+        *) return 1 ;; # The existing table needs an in-place correction by its owner.
     esac
-    command=$(toml_quote "$BIN_DIR/ui-harness") || return 1
-    printf -v block '%s\n%s\n%s' '[mcp_servers.ui_harness]' "command = $command" 'args = ["mcp"]'
+    if [[ -n ${MAC_TOOLS_APP:-} ]]; then
+        app_path=$(toml_quote "$MAC_TOOLS_APP") || return 1
+        printf -v block '%s%s\n%s' "${block:+$block$'\n\n'}" \
+            '[mcp_servers.ui_harness.env]' "BH_COMPUTER_USE_COMMAND = $app_path"
+    fi
     codex_append "$block" || return 1
     # Restart the agent and server so Codex's next turn uses the updated MCP config.
     if app_ready; then
-        install_job app-server 1 && wait_ready app_ready &&
+        job_pin_tags && install_job app-server 1 && wait_ready app_ready &&
             install_job agent 1 && wait_ready job_running agent
     fi
 }

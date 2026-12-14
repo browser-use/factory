@@ -63,6 +63,11 @@ job_pin_tag() {
     printf '%s\n' "${sum%% *}"
 }
 
+job_pin_tags() {
+    CODEX_PIN_TAG=$(job_pin_tag "${CODEX_SHA256:-}" "${CODE_MODE_HOST_SHA256:-}") &&
+        CROSSTALK_PIN_TAG=$(job_pin_tag "${CROSSTALK_SHA256:-}")
+}
+
 agent_env() {
     printf '%s\n' "BROKER_URL=$BROKER_URL" "AGENT_TOKEN_ITEM=$AGENT_TOKEN_ITEM" \
         "BROKER_HEADER_NAME=${BROKER_HEADER_NAME:-}" "BROKER_HEADER_PREFIX=${BROKER_HEADER_PREFIX:-}" \
@@ -95,8 +100,7 @@ jobs_configured() {
     local LC_ALL=C
     [[ ${#app_socket} -lt 104 ]] || return 1
     detail='Could not compute the LaunchAgent tool fingerprints with shasum.'
-    CODEX_PIN_TAG=$(job_pin_tag "${CODEX_SHA256:-}" "${CODE_MODE_HOST_SHA256:-}") &&
-        CROSSTALK_PIN_TAG=$(job_pin_tag "${CROSSTALK_SHA256:-}")
+    job_pin_tags
 }
 
 check_jobs() {

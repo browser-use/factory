@@ -85,6 +85,8 @@ load_config() {
         config_error="$key must be an absolute path."
         [[ -z ${!key:-} || ${!key} == /* ]] || return 1
     done
+    config_error='MAC_TOOLS_APP must be empty or an absolute path ending in .app.'
+    [[ -z ${MAC_TOOLS_APP:-} || $MAC_TOOLS_APP == /*.app ]] || return 1
     config_error='AGENT_HOME, BUILD_TART_HOME, and BUILD_SOURCE_TART_HOME must be nonempty.'
     [[ -n $AGENT_HOME && -n $BUILD_TART_HOME && -n $BUILD_SOURCE_TART_HOME ]] || return 1
     # Setup makes these owner-only (chmod 700): never a shared root.

@@ -59,11 +59,20 @@ assert '^FAIL config:' "$output"
 cp "$temp/initial.conf" "$MAC_SETUP_CONF"
 # Use a value consumed by the grant check, so sourcing or eval would execute it.
 # shellcheck disable=SC2016
-printf 'MAC_TOOLS_CHECK="$(touch %s)"\nMAC_TOOLS_APP=Example Tools.app\n' "$temp/evaluated" >> "$MAC_SETUP_CONF"
+printf 'MAC_TOOLS_CHECK="$(touch %s)"\nMAC_TOOLS_APP=~/Example Tools.app\n' "$temp/evaluated" >> "$MAC_SETUP_CONF"
 if output=$("$setup" check 2); then fail 'nonexistent helper passed'; fi
 assert '^PERSON 2 grants: .*Accessibility and Screen Recording.*Example Tools.app only' "$output"
 [[ ! -e $temp/evaluated ]] || fail 'config executed a shell substitution'
 printf '%s\n' 'PASS config rejects malformed and unknown keys and preserves literal shell syntax'
+
+# shellcheck disable=SC2088
+for bad_value in 'Example Tools.app' '~/Example Tools' '/Example Tools.app/'; do
+    cp "$temp/initial.conf" "$MAC_SETUP_CONF"
+    printf 'MAC_TOOLS_APP=%s\n' "$bad_value" >> "$MAC_SETUP_CONF"
+    if output=$("$setup" check 2); then fail "accepted MAC_TOOLS_APP=$bad_value"; fi
+    assert '^FAIL config: MAC_TOOLS_APP must be empty or an absolute path ending in \.app' "$output"
+done
+printf '%s\n' 'PASS config validates the Mac tools app path'
 
 for bad_value in '"leading' 'trailing"' '"'; do
     cp "$temp/initial.conf" "$MAC_SETUP_CONF"
@@ -103,7 +112,7 @@ printf '#!/bin/bash\nprintf "ok\\n"\n' > "$temp/grant check"
 chmod +x "$temp/grant check"
 cat >> "$MAC_SETUP_CONF" <<CONF
 MAC_TOOLS_CHECK=$temp/grant check
-MAC_TOOLS_APP=Example Tools.app
+MAC_TOOLS_APP=~/ui-harness/desktop/macos/UI Harness Mac Tools.app
 MAC_TOOLS_FDA=1
 BROKER_HEADER_NAME=X-Proxy-Authorization
 BROKER_HEADER_PREFIX="Bearer "
@@ -270,12 +279,25 @@ printf '%s\n' 'PASS clear-xattrs names build-image.sh'
 # Step 7 needs its instructions file before step 12. Use separate files to
 # exercise the rules installation during the full run.
 printf '%s\n' 'Bootstrap instructions.' > "$HOME/instructions.txt"
+mac_tools_app=$HOME/ui-harness/desktop/macos/UI\ Harness\ Mac\ Tools.app
+mkdir -p "$mac_tools_app"
+touch "$mac_tools_app/.signed"
+codex_config=$HOME/.codex/config.toml
+ui_table='[mcp_servers.ui_harness]'
+ui_env_table='[mcp_servers.ui_harness.env]'
+ui_app_setting="BH_COMPUTER_USE_COMMAND = \"$mac_tools_app\""
 output=$(printf '%s\n' ect_test-only | "$setup" run) || fail "$output"
 printf '%s\n' "$output"
 assert '^PASS 12 rules:' "$output"
 assert '^8 changed$' "$output"
+[[ $(grep -Fxc "$ui_table" "$codex_config") == 1 &&
+   $(grep -Fxc "$ui_env_table" "$codex_config") == 1 &&
+   $(grep -Fxc "$ui_app_setting" "$codex_config") == 1 ]] || fail 'fresh run did not write the ui-harness env once'
+cp "$codex_config" "$temp/fresh-codex.toml"
+printf '%s\n' 'PASS fresh run writes the signed Mac tools app env once'
 output=$("$setup" run </dev/null) || fail "$output"
 assert '^0 changed$' "$output"
+cmp -s "$temp/fresh-codex.toml" "$codex_config" || fail 'second run modified the MCP config'
 printf '%s\n' 'PASS second run reports 0 changed without reading an enrolment token'
 
 marker=$HOME/.config/factory-mac/tools-restart-pending
@@ -344,7 +366,6 @@ for directory in "$agent_home" "$agent_home/logs" "$agent_home/work" "$agent_hom
 done
 printf '%s\n' 'PASS step 7 repairs loose permissions and rejects symlinked agent directories'
 
-codex_config=$HOME/.codex/config.toml
 cp "$codex_config" "$temp/codex.conf"
 for entry in 'mcp_servers.ui_harness.command = "custom"' 'mcp_servers = { ui_harness = { command = "custom" } }' \
     '[mcp_servers."ui_harness"]' $'[mcp_servers.ui_harness]\ncommand = "custom"\nargs = ["mcp"]'; do
@@ -358,6 +379,66 @@ output=$("$setup" run 9) || fail "$output"
 assert '^PASS 9 ui-harness:' "$output"
 assert '^0 changed$' "$output"
 printf '%s\n' 'PASS ui-harness preserves conflicting entries and accepts an inline command comment'
+
+mv "$mac_tools_app" "$temp/app-missing"
+if output=$("$setup" check 9); then fail 'step 9 accepted a missing Mac tools app'; fi
+assert '^FAIL 9 ui-harness: Build or install the Mac tools app' "$output"
+mv "$temp/app-missing" "$mac_tools_app"
+mv "$mac_tools_app/.signed" "$temp/app-signature"
+if output=$("$setup" check 9); then fail 'step 9 accepted a failed codesign verification'; fi
+assert '^FAIL 9 ui-harness: .*codesign --verify --strict' "$output"
+mv "$temp/app-signature" "$mac_tools_app/.signed"
+printf '%s\n' 'PASS step 9 requires the Mac tools app to exist and pass strict codesign verification'
+
+ui_command="command = \"$HOME/.local/bin/ui-harness\""
+ui_args='args = ["mcp"]'
+inline_env="env = { OTHER = \"a, b # c }\", $ui_app_setting } # keep this comment"
+printf '%s\n' "$ui_table" "$ui_command" "$ui_args" "$inline_env" > "$temp/inline.toml"
+cp "$temp/inline.toml" "$codex_config"
+output=$("$setup" run 9) || fail "$output"
+assert '^PASS 9 ui-harness:' "$output"
+assert '^0 changed$' "$output"
+cmp -s "$temp/inline.toml" "$codex_config" || fail 'step 9 changed the matching inline env'
+printf '%s\n' 'PASS step 9 accepts a matching inline env with another variable and a comment'
+
+for env_form in "env.$ui_app_setting" $'[mcp_servers.ui_harness.\"env\"]\n'"$ui_app_setting" \
+    "$ui_env_table"$'\n''BH_COMPUTER_USE_COMMAND = "/wrong.app"' \
+    "env = { OTHER = \"value\" }" "$inline_env"$'\n'"$ui_env_table"$'\n'"$ui_app_setting"; do
+    printf '%s\n' "$ui_table" "$ui_command" "$ui_args" "$env_form" > "$temp/foreign.toml"
+    cp "$temp/foreign.toml" "$codex_config"
+    if output=$("$setup" run 9); then fail "step 9 accepted conflicting env: $env_form"; fi
+    assert '^FAIL 9 ui-harness: Fix the existing ui_harness entry.*BH_COMPUTER_USE_COMMAND' "$output"
+    assert '^0 changed$' "$output"
+    cmp -s "$temp/foreign.toml" "$codex_config" || fail 'step 9 modified the conflicting env'
+done
+printf '%s\n' 'PASS step 9 rejects foreign, mismatched, or duplicate env definitions without appending'
+
+cp "$MAC_SETUP_CONF" "$temp/with-app.conf"
+sed 's/^MAC_TOOLS_APP=.*/MAC_TOOLS_APP=/' "$temp/with-app.conf" > "$MAC_SETUP_CONF"
+: > "$codex_config"
+lines=$(wc -l < "$STUB_STATE/argv")
+output=$("$setup" run 9) || fail "$output"
+assert '^PASS 9 ui-harness:' "$output"
+assert '^1 changed$' "$output"
+printf '\n%s\n%s\n%s\n' "$ui_table" "$ui_command" "$ui_args" > "$temp/no-env.toml"
+cmp -s "$temp/no-env.toml" "$codex_config" || fail 'empty MAC_TOOLS_APP changed the legacy entry'
+output=$("$setup" run 9) || fail "$output"
+assert '^0 changed$' "$output"
+if tail -n "+$((lines + 1))" "$STUB_STATE/argv" | grep '^codesign '; then fail 'empty MAC_TOOLS_APP invoked codesign'; fi
+printf '%s\n' 'PASS empty MAC_TOOLS_APP keeps the legacy MCP entry and skips codesign'
+
+cp "$temp/with-app.conf" "$MAC_SETUP_CONF"
+lines=$(wc -l < "$STUB_STATE/argv")
+output=$("$setup" run 9) || fail "$output"
+assert '^1 changed$' "$output"
+printf '\n%s\n%s\n' "$ui_env_table" "$ui_app_setting" >> "$temp/no-env.toml"
+cmp -s "$temp/no-env.toml" "$codex_config" || fail 'step 9 did not append only the env table'
+restarts=$(tail -n "+$((lines + 1))" "$STUB_STATE/argv")
+for job in app-server agent; do
+    grep -Fxq "launchctl kickstart -k $domain.$job" <<<"$restarts" || fail "$job was not restarted by step 9"
+done
+printf '%s\n' 'PASS step 9 adds only the env to the existing setup entry and restarts both jobs'
+cp "$temp/codex.conf" "$codex_config"
 
 ln -s "$repo/test/stubs/launchctl" "$HOME/.local/bin/launchctl"
 for wrapper in agent-codex codex-app-server; do

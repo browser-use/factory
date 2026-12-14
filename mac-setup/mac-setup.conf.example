@@ -33,7 +33,11 @@ AGENT_TOKEN_ITEM=example-agent-token
 SSH_KEY_ONLY=1
 # Optional executable path or command name. It must print ok without changing state.
 # MAC_TOOLS_CHECK=~/.local/bin/mac-tools-check
-# MAC_TOOLS_APP=Example Mac Tools.app
+# Build this app yourself with Go by running desktop/macos/build.sh from a
+# pinned browser-use/ui-harness checkout. Keep the bundle ID and signing
+# identity across rebuilds to preserve privacy grants. Use the absolute app
+# path (~ is expanded). Step 9 passes it to ui-harness when UI_HARNESS=1.
+# MAC_TOOLS_APP=~/ui-harness/desktop/macos/UI Harness Mac Tools.app
 # MAC_TOOLS_FDA=1
 
 # Leave XCODE_VERSION unset to accept any working Xcode.

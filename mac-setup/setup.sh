@@ -40,6 +40,10 @@ or reboot if sudo requires a password. The configuration uses literal values.
 secret-set reads one line from stdin and stores it in the login Keychain.
 Run step 5 to create the agent token, enrol with handback, then resume.
 If RULES_FILE supplies a missing AGENT_INSTRUCTIONS file, run step 12 first.
+For native Mac tools in step 9, build UI Harness Mac Tools.app yourself with
+Go by running desktop/macos/build.sh from a pinned browser-use/ui-harness
+checkout. Set MAC_TOOLS_APP to the absolute app path (~ is expanded). Keep
+the bundle ID and signing identity across rebuilds to preserve privacy grants.
 Build file-drop on the Mac, or in file-drop run:
   GOOS=darwin GOARCH=arm64 go build -o file-drop .
 For step 10, send the one-time execonnect enrolment token on stdin on the

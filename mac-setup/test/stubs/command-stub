@@ -56,6 +56,9 @@ case $name in
         ;;
     codex|codex-code-mode-host|crosstalk|file-drop) printf '%s\n' "$name stub" ;;
     ui-harness) [[ $1 == --version ]] && printf '%s\n' 'ui-harness 1.2.3' ;;
+    codesign)
+        [[ $# == 3 && $1 == --verify && $2 == --strict && -f $3/.signed ]]
+        ;;
     tart) [[ $1 == list ]] && cat "$STUB_STATE/tart-images" ;;
     shasum) exec "$STUB_SHASUM_REAL" "$@" ;;
     curl)
