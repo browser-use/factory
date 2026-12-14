@@ -6,7 +6,6 @@ export default defineConfig({
   content: { root: "pages" },
   theme: { accent: "orange", mode: "system", toggle: false },
   deployment: {
-    site: "https://browser-use.github.io",
-    base: "/factory",
+    site: "https://docs.factory.browser-use.com",
   },
 });
