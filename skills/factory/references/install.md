@@ -101,14 +101,16 @@ Known limit in this version: a Gate started with `-listen` doesn't learn the bro
 
 ## Front desk agent
 
-Front desk is the agent people talk to; it starts a worker for each task. Workers run on this machine with bypass permissions, so use a VM that holds nothing else and only the access the tasks need (`SECURITY.md`). Workers need `claude` on `PATH` and signed in, this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`:
+Front desk is the agent people talk to; it starts a worker for each task. Workers run on this machine with bypass permissions, so use a VM that holds nothing else and only the access the tasks need (`SECURITY.md`). Workers need `claude` on `PATH` and signed in, `bun` on `PATH` (it runs the channel that brings web-app messages to Front desk), this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`:
 
 ```sh
 ln -sfn ~/software-factory ~/factory-live
 mkdir -p ~/.local/bin && ln -sfn ~/software-factory/dist/frontdesk-service ~/.local/bin/frontdesk-service
 export PATH="$HOME/.local/bin:$PATH"   # add this line to your shell profile too
 mkdir -p .claude && ln -sfn ../skills .claude/skills
-claude --bg -n "Front desk" "Run Front desk: follow skills/front-desk/SKILL.md and config/AGENTS.md."
+claude plugin marketplace add "$PWD/jobs/frontdesk-channel" && claude plugin install frontdesk@factory-local
+sudo mkdir -p /etc/claude-code && echo '{"channelsEnabled":true,"allowedChannelPlugins":[{"marketplace":"factory-local","plugin":"frontdesk"}]}' | sudo tee /etc/claude-code/managed-settings.json >/dev/null
+claude --bg --channels plugin:frontdesk@factory-local -n "Front desk" "Run Front desk: follow skills/front-desk/SKILL.md and config/AGENTS.md."
 ```
 
-Restart `frontdesk-service serve` from a shell where `~/.local/bin` is on `PATH`, after the links exist, so it and its workers find everything. Talk to Front desk with `claude agents`. Known limit in this version: chat messages sent from the web app wait in Front desk's queue, because the channel that delivers them to the session isn't in the repository yet. Cards work both ways. The [agent guide](../SKILL.md) lists the commands agents use.
+Restart `frontdesk-service serve` from a shell where `~/.local/bin` is on `PATH`, after the links exist, so it and its workers find everything. The managed settings allow the channel and replace an existing `/etc/claude-code/managed-settings.json`, so merge the two keys into yours if you have one. Talk to Front desk in the web app or with `claude agents`; web-app messages reach the session through the channel, and cards work both ways. The [agent guide](../SKILL.md) lists the commands agents use.
