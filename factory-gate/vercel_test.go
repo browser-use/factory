@@ -215,7 +215,7 @@ func TestLocalOIDCDoesNotTrustLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	incoming := httptest.NewRequest(http.MethodGet, basePath+"/session", nil)
-	incoming.Header.Set("X-Real-IP", firstIP)
+	incoming.Header.Set("X-Real-IP", otherIP)
 	incoming.Header.Set("X-Vercel-IP-Country", "US")
 	incoming.Header.Set("X-Vercel-IP-City", "Test")
 	response := httptest.NewRecorder()
@@ -224,7 +224,7 @@ func TestLocalOIDCDoesNotTrustLocation(t *testing.T) {
 		t.Fatalf("local request did not reach session check: %d %s", response.Code, response.Body)
 	}
 	req := request{gate: gate, Request: incoming}
-	if !req.checkVercel(incoming.Context()) || req.address != "" || req.country != "" || req.city != "" {
+	if !req.checkVercel(incoming.Context()) || req.address != firstIP || req.country != "" || req.city != "" {
 		t.Fatalf("local bypass trusted location: %q %q %q", req.address, req.country, req.city)
 	}
 }
