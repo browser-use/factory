@@ -78,7 +78,7 @@ Run the same three commands as the smoke test, with your own values in place of 
 
 | Setting | Value |
 |---|---|
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Your Google OAuth web client, exported before you start the Gate |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Your Google OAuth web client, exported before you start the Gate. Keep the secret in a file only you write (`~/.config/factory/google-client-secret`, mode 600) and load it with `GOOGLE_CLIENT_SECRET="$(cat ~/.config/factory/google-client-secret)"`, so it never passes through an agent's chat |
 | `GATE_ADMINS` | Your admin email, for example `alice@example.com` |
 | `FRONTDESK_ADMIN_LOGIN`, `FRONTDESK_STAFF_DOMAIN` | That email's local part (`alice`) and domain (`example.com`) |
 | `GATE_ORIGIN`, `FRONTDESK_PUBLIC_ORIGIN`, `FACTORY_PUBLIC_ORIGIN` | The HTTPS origin people open, for example `https://factory.example.com` |
@@ -101,7 +101,7 @@ Known limit in this version: a Gate started with `-listen` doesn't learn the bro
 
 ## Front desk agent
 
-Front desk is the agent people talk to; it starts a worker for each task. Workers need `claude` on `PATH` and signed in, this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`:
+Front desk is the agent people talk to; it starts a worker for each task. Workers run on this machine with bypass permissions, so use a VM that holds nothing else and only the access the tasks need (`SECURITY.md`). Workers need `claude` on `PATH` and signed in, this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`:
 
 ```sh
 ln -sfn ~/software-factory ~/factory-live

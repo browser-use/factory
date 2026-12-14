@@ -10,7 +10,7 @@ factory is a team of Claude Code and Codex agents that builds, reviews and ships
 Paste this into Claude Code or Codex on a Linux machine:
 
 ```text
-Set up factory: clone https://github.com/browser-use/factory into ~/software-factory, install Go 1.27.4 or later and Node.js 24 with npm if they're missing, and run ./setup.sh. Ask me for my Google OAuth client ID and secret, my admin email, and the HTTPS address that forwards to the web app (a reverse proxy with a certificate). Then start the Gate, Front desk and the web app as background services with my values, following "Real sign-in" in skills/factory/references/install.md, and tell me the Google redirect URI to register. Check that the web app answers 200 and that its Google sign-in sends me to accounts.google.com with my client ID, create a test task and card, and show me the card list.
+Set up factory: clone https://github.com/browser-use/factory into ~/software-factory, install Go 1.27.4 or later and Node.js 24 with npm if they're missing, and run ./setup.sh. Ask me for my Google OAuth client ID, my admin email, and the HTTPS address that forwards to the web app (a reverse proxy with a certificate), and ask me to save the client secret in ~/.config/factory/google-client-secret myself, without pasting it here. Then start the Gate, Front desk and the web app as background services with my values, following "Real sign-in" in skills/factory/references/install.md, and tell me the Google redirect URI to register. Check that the web app answers 200 and that its Google sign-in sends me to accounts.google.com with my client ID, create a test task and card, and show me the card list.
 ```
 
 Full steps: [install guide](skills/factory/references/install.md).

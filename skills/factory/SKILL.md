@@ -7,7 +7,7 @@ description: Set up and work with factory, the Front desk service, Gate and web 
 
 factory has three services and a set of agent sessions:
 
-- **Front desk** (`jobs/frontdesk-service`): keeps tasks, cards, approvals and chats in SQLite at `~/.local/state/front-desk/tasks.db`. Its CLI is how agents act on that state.
+- **Front desk** (`jobs/frontdesk-service`): keeps tasks, cards and approvals in SQLite at `~/.local/state/front-desk/tasks.db`; chat history comes from the Front desk session's transcripts. Its CLI is how agents act on that state.
 - **Gate** (`factory-gate`): Google sign-in and passkeys. It signs every request it forwards to Front desk.
 - **Web app** (`factory-ui`): where people read tasks and answer cards.
 - **Agents**: a Front desk session per person, plus one worker session per task. They follow `config/AGENTS.md` and the skills in `skills/`.
