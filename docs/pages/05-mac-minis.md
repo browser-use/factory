@@ -12,7 +12,7 @@ Agents never log in to them: they send a task through the [agent broker](./broke
 We run two; one works too.
 
 - **Release Mac**: holds the signing keys, so only it signs, notarises and releases.
-- **Build Mac**: runs checks, tests and builds. When it is busy or down, the release Mac takes its jobs.
+- **Build Mac**: runs checks, tests and builds. When it is down, the release Mac takes its jobs.
 
 ## Every job gets a fresh VM
 

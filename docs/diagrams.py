@@ -220,16 +220,16 @@ def broker():
           t(250, 294, "audit log of every call", "mut", 12, mono=True),
           arrow("M134 134 V230 H218", 224, 230, "r"), arrow("M586 134 V230 H502", 496, 230, "l"),
           arrow("M134 346 V266 H218", 224, 266, "r"), arrow("M586 346 V266 H502", 496, 266, "l"),
-          t(360, 468, "Every machine dials out to the broker: no open ports, nobody logs in to a Mac.", "mut", 12.5, anc="middle")]
+          t(360, 468, "Every machine dials out to the broker: no inbound port or login needed to hand out work.", "mut", 12.5, anc="middle")]
     return svg(720, 484, "Front desk, workers and two Macs each dial out to the agent broker, which carries messages and acks "
-               "and keeps an audit log; nobody logs in to a Mac.", "".join(b))
+               "and keeps an audit log; nobody logs in to a Mac to give it work.", "".join(b))
 
 
 def macs():
     b = [label(24, 30, "FRONT DESK", "bl"), card(24, 44, 200, 100, "blb"), t(44, 82, "frontdesk-service", sz=13, mono=True),
          t(44, 110, "sends a task", "mut"), t(44, 128, "with its approval", "mut"),
          arrow("M232 94 L262 94", 268, 94, "r"),
-         label(284, 30, "AGENT BROKER", "te"), card(284, 44, 412, 100, "teb"), t(304, 82, "Macs dial out, no open ports", sz=13, mono=True),
+         label(284, 30, "AGENT BROKER", "te"), card(284, 44, 412, 100, "teb"), t(304, 82, "Macs dial out to it for work", sz=13, mono=True),
          t(304, 110, "each ask carries a", "mut"), t(426, 110, "signed approval", "te", mono=True),
          t(304, 128, "the Mac checks it before acting", "mut"),
          arrow("M330 150 V176 H184 V214", 184, 220, "d"), arrow("M640 150 V214", 640, 220, "d"),
