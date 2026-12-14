@@ -44,14 +44,14 @@ jobs:
       - run: npx blume build
       - run: npx blume validate
       - uses: actions/upload-artifact@v4
-        if: github.ref == refs/heads/main && github.event_name != pull_request
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: site
           path: docs/dist
           retention-days: 1
   # The site is served by Cloudflare Pages at docs.factory.browser-use.com.
   deploy:
-    if: github.ref == refs/heads/main && github.event_name != pull_request
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -84,7 +84,7 @@ jobs:
       - name: Redirect page
         run: |
           mkdir redirect
-          cat > redirect/index.html <<HTML
+          cat > redirect/index.html <<'HTML'
           <!doctype html>
           <meta charset="utf-8">
           <title>factory docs have moved</title>
