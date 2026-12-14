@@ -34,21 +34,19 @@ const alertSchema = alerts.Schema
 var alertPolicy alerts.Policy
 
 var (
-	latestAlerts         = alerts.Latest
-	openAlerts           = alerts.Open
-	withAlerts           = alerts.With
-	importAlertsFile     = alerts.Import
-	raiseChosen          = alertPolicy.RaiseChosen
-	alertViews           = alerts.Views
-	raiseAlertOnceClosed = alertPolicy.RaiseOnceClosed
-	runShellCheck        = alerts.RunShellCheck
-	appendJSONLine       = jsonl.Append
-	lockFile             = filelock.LockBlocking
-	randomHex            = hexid.Random
-	mustJSON             = jsonl.Marshal
-	writeAtomic          = atomicfile.Write
-	processAlive         = proc.Alive
-	trimTo               = text.TrimTo
+	latestAlerts     = alerts.Latest
+	openAlerts       = alerts.Open
+	importAlertsFile = alerts.Import
+	raiseChosen      = alertPolicy.RaiseChosen
+	alertViews       = alerts.Views
+	runShellCheck    = alerts.RunShellCheck
+	appendJSONLine   = jsonl.Append
+	lockFile         = filelock.LockBlocking
+	randomHex        = hexid.Random
+	mustJSON         = jsonl.Marshal
+	writeAtomic      = atomicfile.Write
+	processAlive     = proc.Alive
+	trimTo           = text.TrimTo
 )
 
 func runAlertCommand(ctx context.Context, path string, args []string, out io.Writer) error {
@@ -214,8 +212,6 @@ func (s *store) tasksByID(ctx context.Context) (map[string]Task, error) {
 	}
 	return out, nil
 }
-
-const alertGroupWindow = alerts.GroupWindow
 
 // alertFixBrief is the fix task's brief: the class, its false verdicts, and the job of stopping it at the source.
 func alertFixBrief(class string, past []Alert) string {

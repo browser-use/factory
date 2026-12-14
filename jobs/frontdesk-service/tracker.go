@@ -344,11 +344,9 @@ func (t *tracker) deployed(ctx context.Context, row prRow, files []string, trunc
 		}
 		return truncated
 	}
-	switch row.Repo {
-	case factoryRepo:
+	if row.Repo == factoryRepo {
 		text, url, at, ok = t.factoryDeployed(ctx, sha, has("jobs/frontdesk-service/"))
 		return text, url, at, ok, nil
-
 	}
 	// elsewhere a deploy is a GitHub production deployment (Vercel, Actions); infra has none, so its applied plan is reported by hand
 	url, ok, err = t.gh.ProductionDeployment(ctx, row.Repo, sha)

@@ -76,8 +76,7 @@ func (s *server) voiceChatContext(r *http.Request, context string) bool {
 func (s *server) savedChatOption(r *http.Request, key string) (on, set bool, err error) {
 	user, _ := gateUserFrom(r)
 	email := factoryEmail(user)
-	switch {
-	case email == factoryCheck:
+	if email == factoryCheck {
 		email = primaryAdminLogin + staffSuffix
 	}
 	if email == "" {

@@ -1190,11 +1190,8 @@ func mainValidated(registrations []Registration, validate func() error) {
 		return
 	}
 	if run, ok := commandPlugins(registrations, home, tasksDB(home)).commands()[os.Args[1]]; ok {
-		if processCLI {
-			switch cliPlugin {
-			case slack.ID:
-				exitSlackCLI(home, os.Args[1], os.Args[2:])
-			}
+		if processCLI && cliPlugin == slack.ID {
+			exitSlackCLI(home, os.Args[1], os.Args[2:])
 		}
 		if code := run(os.Args[2:], commandOutput(os.Stdout, os.Stderr)); code != 0 {
 			os.Exit(code)
@@ -1655,9 +1652,7 @@ func mainValidated(registrations []Registration, validate func() error) {
 		},
 	})
 	stalls := newStallWatch(tasks, home, adminSocket)
-	stalls.push = tasks.stallToFrontDesk
 	starter := newIssueStarter(home, adminSocket, tasks, dashIssues)
-	starter.stalls = stalls
 	s.configureInbound(plugins, loadCrosstalk(filepath.Join(home, ".config", "crosstalk", crosstalkTokenFile), crosstalkURL))
 	loops = append(loops, func(ctx context.Context) { stalls.follow(ctx, starter) })
 	loops = append(loops, s.crosstalkRegistry().loops()...)
@@ -1696,7 +1691,6 @@ func mainValidated(registrations []Registration, validate func() error) {
 		if !coldStart {
 			tasks.shown = nil
 			s.desks.reload()
-			stalls.load()
 		}
 		for _, process := range processes {
 			process.enabled.Store(true)

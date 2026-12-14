@@ -14,15 +14,6 @@ import (
 	"github.com/browser-use/factory/jobs/frontdesk-service/lib/issues"
 )
 
-func (s *issueStarter) pass(ctx context.Context) error {
-	var batch stallBatch
-	err := s.collect(ctx, &batch)
-	if s.stalls != nil {
-		s.stalls.flush(ctx, batch)
-	}
-	return err
-}
-
 func TestNextIssue(t *testing.T) {
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	fix := openIssue{ID: "m:1", State: "todo", Type: "bug", Repo: "your-org/cloud", Title: "Runs fail", OpenedAt: now.Add(-time.Hour)}
@@ -97,7 +88,7 @@ func TestIssueStarterStartsLegacyBacklog(t *testing.T) {
 	now := time.Now().Add(time.Hour)
 	st := &issueStarter{st: s, list: api.open, now: func() time.Time { return now }, off: func() bool { return false },
 		start: func(i openIssue) error { started = append(started, i.ID); return nil }}
-	if err := st.pass(ctx); err != nil || !slices.Equal(started, []string{item.ID}) {
+	if err := st.collect(ctx); err != nil || !slices.Equal(started, []string{item.ID}) {
 		t.Fatalf("started %v, want %s: %v", started, item.ID, err)
 	}
 }
@@ -184,7 +175,7 @@ func TestIssueStarterAnsweredCard(t *testing.T) {
 		},
 		start: func(i openIssue) error { started, brief = append(started, i.ID), issueBrief(i); return errMemoryHeld }}
 	for _, clock = range []time.Time{now, now.Add(14 * time.Minute), now.Add(15 * time.Minute), now.Add(16 * time.Minute)} {
-		if err := st.pass(ctx); err != nil {
+		if err := st.collect(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -214,7 +205,7 @@ func TestIssueStarterHandsPRFindings(t *testing.T) {
 	finding := openIssue{ID: "f:1", State: "todo", Repo: cloudRepo, PR: 27, Title: "The constellation legend omits a label", OpenedAt: fixture.now.Add(-time.Hour)}
 	var handed, started, restarted []string
 	failHand := true
-	st := &issueStarter{st: s, now: func() time.Time { return fixture.now }, off: fixture.w.off, stalls: fixture.w,
+	st := &issueStarter{st: s, now: func() time.Time { return fixture.now }, off: fixture.w.off,
 		list:     func(context.Context) ([]openIssue, error) { return []openIssue{finding}, nil },
 		start:    func(i openIssue) error { started = append(started, i.ID); return nil },
 		prAuthor: func(context.Context, string, int) (string, bool, error) { return "", pr.State == "open", nil },
@@ -234,27 +225,18 @@ func TestIssueStarterHandsPRFindings(t *testing.T) {
 			return nil
 		}}
 	start := fixture.now
-	for _, step := range []struct{ minute, alerts int }{{0, 0}, {19, 0}, {21, 1}, {22, 1}} {
-		fixture.now = start.Add(time.Duration(step.minute) * time.Minute)
-		if err := st.pass(ctx); err != nil {
+	for _, minute := range []int{0, 19, 21, 22} {
+		fixture.now = start.Add(time.Duration(minute) * time.Minute)
+		if err := st.collect(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if len(fixture.alerts) != step.alerts {
-			t.Fatalf("minute %d: Factory main lines %q, want %d", step.minute, fixture.alerts, step.alerts)
-		}
-	}
-	if !strings.HasPrefix(fixture.alerts[0], "Stalled work: Factory issue "+finding.ID+" ") {
-		t.Fatalf("Factory main line %q does not name the stalled finding %s", fixture.alerts[0], finding.ID)
 	}
 	failHand = false
 	for _, after := range []time.Duration{0, 30 * time.Minute} {
 		fixture.now = fixture.now.Add(after)
-		if err := st.pass(ctx); err != nil {
+		if err := st.collect(ctx); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if got := fixture.counts(); got != [3]int{0, 1, 0} {
-		t.Fatalf("after hand-over: nudges, Factory main lines, pushes = %v, want [0 1 0]", got)
 	}
 	if len(handed) != 1 || !strings.HasPrefix(handed[0], "w-owner: Review finding f:1 is on your open PR") || strings.Contains(handed[0], finding.Title) || len(started) != 0 {
 		t.Fatalf("while the PR is open: handed %q, started %v; want one hand-over to w-owner, without the finding's text, and no start", handed, started)
@@ -263,12 +245,12 @@ func TestIssueStarterHandsPRFindings(t *testing.T) {
 		t.Fatalf("note %q, ref %q; want the owning task and PR, and the PR's link", finding.StateNote, finding.StateRef)
 	}
 	finding.StateRef = "" // handed over before waits kept links
-	if err := st.pass(ctx); err != nil || finding.StateRef != prURL(finding) || len(handed) != 1 {
+	if err := st.collect(ctx); err != nil || finding.StateRef != prURL(finding) || len(handed) != 1 {
 		t.Fatalf("an old hand-over: ref %q, handed %d, %v; want the PR's link and no second hand-over", finding.StateRef, len(handed), err)
 	}
 	handedOver := finding.StateNote
 	finding.StateNote, finding.StateRef = "Waits on Admin: approval", ""
-	if err := st.pass(ctx); err != nil || fmt.Sprint(started) != "[f:1]" || len(handed) != 1 {
+	if err := st.collect(ctx); err != nil || fmt.Sprint(started) != "[f:1]" || len(handed) != 1 {
 		t.Fatalf("a wait on Admin with no link: started %v, handed %d, %v; want f:1 started to post the question, and no hand-over", started, len(handed), err)
 	}
 	finding.StateNote, finding.StateRef, started = handedOver, prURL(finding), nil
@@ -280,7 +262,7 @@ func TestIssueStarterHandsPRFindings(t *testing.T) {
 	if err := s.savePR(ctx, pr); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.pass(ctx); err != nil || fmt.Sprint(started) != "[f:1]" {
+	if err := st.collect(ctx); err != nil || fmt.Sprint(started) != "[f:1]" {
 		t.Fatalf("after the merge: started %v, %v; want f:1 started", started, err)
 	}
 	pr.State = "open"
@@ -330,7 +312,7 @@ func TestIssueStarterPass(t *testing.T) {
 			return s.update(ctx, "issue-m-6", newTask("Fix "+i.ID), &TaskEvent{At: time.Now(), Text: event}, "")
 		}}
 	for _, outcome = range []string{"off", "held", "failed", "started", "started"} {
-		if err := st.pass(ctx); err != nil {
+		if err := st.collect(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -339,85 +321,14 @@ func TestIssueStarterPass(t *testing.T) {
 	}
 }
 
-func TestIssueStallLadder(t *testing.T) {
-	f := newStallFixture(t)
-	ctx := context.Background()
-	f.task("live", "worker", "working")
-	if err := f.st.update(ctx, "live", func(task *Task) { task.Title = "Fix m:2" }, nil, ""); err != nil {
-		t.Fatal(err)
-	}
-	for _, ts := range []string{"1.1", "1.2"} { // open cards: a link to an unknown card is no open question
-		if err := f.st.writeCard(ctx, ts, cardWrite{Action: "posted", Task: "c", Kind: "approval", Post: `{"ts":"` + ts + `"}`}, f.now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	start := f.now
-	issues := []openIssue{
-		{ID: "m:1", State: "in_progress", Title: "Unlinked", StateNote: "Waits on Admin"},
-		{ID: "m:2", State: "todo", Title: "Live task"},
-		{ID: "m:3", State: "todo", Title: "Linked", StateNote: "Waits on Admin", StateRef: cardPage + "1.1"},
-		{ID: "m:4", State: "in_review", Title: "Review", StateAt: start}, // in review under a day
-	}
-	starter := &issueStarter{st: f.st, now: func() time.Time { return f.now }, off: f.w.off, stalls: f.w,
-		list:  func(context.Context) ([]openIssue, error) { return issues, nil },
-		start: func(openIssue) error { return errMemoryHeld },
-	}
-	for _, tt := range []struct {
-		minute int
-		linked bool
-		want   [3]int
-	}{
-		{0, false, [3]int{}}, {19, false, [3]int{}}, {20, false, [3]int{0, 1, 0}},
-		{29, false, [3]int{0, 1, 0}}, {30, false, [3]int{0, 1, 1}}, {35, false, [3]int{0, 1, 1}},
-		{40, true, [3]int{0, 1, 1}}, {45, false, [3]int{0, 1, 1}}, {65, false, [3]int{0, 2, 1}},
-	} {
-		f.now = start.Add(time.Duration(tt.minute) * time.Minute)
-		issues[0].StateRef = ""
-		if tt.linked {
-			issues[0].StateRef = cardPage + "1.2"
-		}
-		if err := starter.pass(ctx); err != nil {
-			t.Fatal(err)
-		}
-		if got := f.counts(); got != tt.want {
-			t.Fatalf("minute %d: nudges, alerts, pushes = %v, want %v", tt.minute, got, tt.want)
-		}
-	}
-	if f.pushes[0].Task != stallsThread || f.pushes[0].Login != primaryAdminLogin || !strings.Contains(f.alerts[0], "m:1") {
-		t.Fatalf("alerts %v, pushes %+v", f.alerts, f.pushes)
-	}
-}
-
-// A finding below critical, parked on a teammate PR before the critical-only rule, waits for its own worker in the stall ladder.
-func TestIssueStallParkedNonCriticalFinding(t *testing.T) {
-	f := newStallFixture(t)
-	finding := openIssue{ID: "m:5", State: "todo", Severity: "high", Repo: cloudRepo, PR: 28, Title: "Sort the postcard proofs",
-		StateNote: "Waits on Carol (PR #28): a review finding on its open PR, drafted to Carol.", StateRef: "https://github.com/your-org/cloud/pull/28"}
-	starter := &issueStarter{st: f.st, now: func() time.Time { return f.now }, off: f.w.off, stalls: f.w,
-		list:     func(context.Context) ([]openIssue, error) { return []openIssue{finding}, nil },
-		start:    func(openIssue) error { return errMemoryHeld },
-		prAuthor: func(context.Context, string, int) (string, bool, error) { return "Carol Mato", true, nil },
-	}
-	start := f.now
-	for _, minute := range []int{0, 20} {
-		f.now = start.Add(time.Duration(minute) * time.Minute)
-		if err := starter.pass(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(f.alerts) != 1 || !strings.Contains(f.alerts[0], "m:5") {
-		t.Fatalf("alerts %v, want one stall alert for m:5", f.alerts)
-	}
-}
-
-func TestIssueStallWithSessionlessTask(test *testing.T) {
+func TestIssueStarterDoesNotDuplicateSessionlessTask(test *testing.T) {
 	fixture := newStallFixture(test)
 	ctx := context.Background()
 	fixture.task("t1", "", "working")
 	if err := fixture.st.update(ctx, "t1", func(task *Task) { task.Title = "Fix m:2" }, nil, ""); err != nil {
 		test.Fatal(err)
 	}
-	starter := &issueStarter{st: fixture.st, now: func() time.Time { return fixture.now }, off: fixture.w.off, stalls: fixture.w,
+	starter := &issueStarter{st: fixture.st, now: func() time.Time { return fixture.now }, off: fixture.w.off,
 		list: func(context.Context) ([]openIssue, error) {
 			return []openIssue{{ID: "m:2", State: "in_progress", Title: "Broken"}}, nil
 		},
@@ -426,11 +337,8 @@ func TestIssueStallWithSessionlessTask(test *testing.T) {
 	start := fixture.now
 	for _, minute := range []int{0, 19, 20, 30, 45} {
 		fixture.now = start.Add(time.Duration(minute) * time.Minute)
-		if err := starter.pass(ctx); err != nil {
+		if err := starter.collect(ctx); err != nil {
 			test.Fatal(err)
-		}
-		if got := fixture.counts(); got != ([3]int{}) {
-			test.Fatalf("minute %d: actions %v, want none", minute, got)
 		}
 	}
 }
@@ -462,7 +370,7 @@ func TestIssueStarterRestartsClosedTask(t *testing.T) {
 			return s.update(ctx, task.ID, nil, &TaskEvent{At: time.Now(), Text: workerStarted + "brief-" + task.ID + ".md"}, "") // start reopens the task
 		}}
 	for range 3 {
-		if err := st.pass(ctx); err != nil {
+		if err := st.collect(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -499,13 +407,13 @@ func TestIssueStarterReportsSecondCloseOnce(t *testing.T) {
 			restarts++
 			return s.update(ctx, task.ID, nil, &TaskEvent{At: time.Now(), Text: launch}, "")
 		}}
-	if err := st.pass(ctx); err != nil || restarts != 1 {
+	if err := st.collect(ctx); err != nil || restarts != 1 {
 		t.Fatalf("first pass: %d restarts, %v; want 1", restarts, err)
 	}
 	time.Sleep(2 * time.Millisecond) // the close comes after the restart's events
 	closeTask()
 	for range 2 {
-		if err := st.pass(ctx); err != nil {
+		if err := st.collect(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -549,13 +457,13 @@ func TestIssueStarterRetriesSecondCloseWithoutBlockingStarts(t *testing.T) {
 		return []openIssue{*issue, {ID: "m:8", State: "todo", OpenedAt: issue.OpenedAt}}, nil
 	}
 	st.start = func(i openIssue) error { started = append(started, i.ID); return nil }
-	if err := st.pass(t.Context()); err != nil || !slices.Equal(started, []string{"m:8"}) {
+	if err := st.collect(t.Context()); err != nil || !slices.Equal(started, []string{"m:8"}) {
 		t.Fatalf("with inbox unavailable: started %v, error %v; want m:8 started without error", started, err)
 	}
 	if err := os.Remove(inbox); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.pass(t.Context()); err != nil {
+	if err := st.collect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if lines := jsonLines[map[string]string](inbox); len(lines) != 1 || lines[0]["issue"] != issue.ID {
@@ -566,7 +474,7 @@ func TestIssueStarterRetriesSecondCloseWithoutBlockingStarts(t *testing.T) {
 func TestIssueStarterDefersSecondCloseUntilEligible(t *testing.T) {
 	st, issue := secondCloseFixture(t)
 	issue.StateNote, issue.StateRef = "Waits on Alice: approval", "https://example.com/question"
-	if err := st.pass(t.Context()); err != nil {
+	if err := st.collect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if lines := jsonLines[map[string]string](st.mainInbox); len(lines) != 0 {
@@ -574,14 +482,14 @@ func TestIssueStarterDefersSecondCloseUntilEligible(t *testing.T) {
 	}
 	issue.StateRef = ""
 	issue.OpenedAt = st.now().Add(-issueStartGrace + time.Second)
-	if err := st.pass(t.Context()); err != nil {
+	if err := st.collect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if lines := jsonLines[map[string]string](st.mainInbox); len(lines) != 0 {
 		t.Fatalf("issue still in grace produced a notice: %v", lines)
 	}
 	issue.OpenedAt = st.now().Add(-issueStartGrace)
-	if err := st.pass(t.Context()); err != nil {
+	if err := st.collect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if lines := jsonLines[map[string]string](st.mainInbox); len(lines) != 1 || lines[0]["issue"] != issue.ID {
@@ -600,7 +508,7 @@ func TestIssueStarterSecondCloseRetryDoesNotDuplicateNotice(t *testing.T) {
 	if lines := jsonLines[map[string]string](st.mainInbox); len(lines) != 1 {
 		t.Fatalf("before retry: got %v, want one notice despite the failed task update", lines)
 	}
-	if err := st.pass(t.Context()); err != nil {
+	if err := st.collect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if lines := jsonLines[map[string]string](st.mainInbox); len(lines) != 1 {
@@ -614,35 +522,6 @@ func TestIssueStarterSecondCloseRetryDoesNotDuplicateNotice(t *testing.T) {
 		return event.Text == "Issue closed twice: told Factory main "+issue.ID
 	}) {
 		t.Fatal("retry did not record the sent marker")
-	}
-}
-
-// A start held for memory says so in the stall notice of a todo issue, and stops saying so once starts go through.
-func TestIssueStallSaysStartsHeld(t *testing.T) {
-	f := newStallFixture(t)
-	issues := []openIssue{{ID: "m:1", State: "todo", Title: "Queued", OpenedAt: f.now.Add(-time.Hour)}}
-	held := true
-	starter := &issueStarter{st: f.st, now: func() time.Time { return f.now }, off: f.w.off, stalls: f.w,
-		list: func(context.Context) ([]openIssue, error) { return issues, nil },
-		start: func(openIssue) error {
-			if held {
-				return fmt.Errorf("%w: low", errMemoryHeld)
-			}
-			return nil
-		}}
-	start := f.now
-	for _, minute := range []int{0, 1, 20} {
-		f.now = start.Add(time.Duration(minute) * time.Minute)
-		if err := starter.pass(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(f.alerts) != 1 || !strings.Contains(f.alerts[0], "held for memory") {
-		t.Fatalf("alerts %q, want one stall alert saying new workers are held for memory", f.alerts)
-	}
-	held = false
-	if err := starter.pass(context.Background()); err != nil || f.w.held {
-		t.Fatalf("after a start went through: held %v, %v; want false", f.w.held, err)
 	}
 }
 
@@ -673,14 +552,14 @@ func TestIssueStarterOneRestartPerIssue(t *testing.T) {
 			restarted = append(restarted, task.ID)
 			return s.update(ctx, task.ID, nil, &TaskEvent{At: time.Now(), Text: workerStarted + "brief-" + task.ID + ".md"}, "")
 		}}
-	if err := st.pass(ctx); err != nil {
+	if err := st.collect(ctx); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(2 * time.Millisecond)
 	if err := s.update(ctx, "second", nil, &TaskEvent{At: time.Now(), Text: "done", Kind: eventDone}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.pass(ctx); err != nil {
+	if err := st.collect(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if lines := jsonLines[map[string]string](inbox); fmt.Sprint(restarted) != "[second]" || len(lines) != 1 || lines[0]["task"] != "second" || len(started) != 0 {
@@ -693,7 +572,7 @@ func TestIssueStarterOneRestartPerIssue(t *testing.T) {
 	if _, err := s.writer.Exec(`INSERT INTO task_issue (task_id, issue) VALUES ('old', 'm:7')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.pass(ctx); err != nil {
+	if err := st.collect(ctx); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(2 * time.Millisecond)
@@ -703,7 +582,7 @@ func TestIssueStarterOneRestartPerIssue(t *testing.T) {
 	if _, err := s.writer.Exec(`INSERT INTO task_issue (task_id, issue) VALUES ('third', 'm:7')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.pass(ctx); err != nil {
+	if err := st.collect(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if lines := jsonLines[map[string]string](inbox); len(restarted) != 1 || len(lines) != 1 || len(started) != 0 {
@@ -748,7 +627,7 @@ func TestIssueStarterFindingsAndClosedTasks(t *testing.T) {
 			return s.update(ctx, task.ID, nil, &TaskEvent{At: time.Now(), Text: workerStarted + "brief-" + task.ID + ".md"}, "")
 		}}
 	for range 2 {
-		if err := st.pass(ctx); err != nil {
+		if err := st.collect(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}

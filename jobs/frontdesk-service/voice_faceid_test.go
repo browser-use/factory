@@ -13,37 +13,37 @@ import (
 )
 
 // The Face ID switch: on, every card but a passkey or exe.dev one takes voice
-// and Post; "test" only for test logins and desks; off, as before. A card outside taste and admin's word needs Face ID.
+// and Post; all other values leave the switch off. A card outside taste and admin's word needs Face ID.
 func TestVoiceFaceIDSwitch(t *testing.T) {
 	money := postLine{Decides: "money"}
 	for _, c := range []struct {
-		mode, who string
-		ok        bool
+		mode string
+		ok   bool
 	}{
-		{"", primaryAdminLogin, false}, {"off", primaryAdminLogin, false}, {"test", primaryAdminLogin, false},
-		{"on", primaryAdminLogin, true},
+		{"", false}, {"off", false}, {"test", false},
+		{"on", true},
 	} {
 		t.Setenv("FRONTDESK_VOICE_FACE_ID", c.mode)
-		if got := voiceTapOnly(money, "approve", c.who) == ""; got != c.ok {
-			t.Errorf("switch %q for %s: voice may approve a money card = %v, want %v", c.mode, c.who, got, c.ok)
+		if got := voiceTapOnly(money, "approve") == ""; got != c.ok {
+			t.Errorf("switch %q: voice may approve a money card = %v, want %v", c.mode, got, c.ok)
 		}
 	}
 	t.Setenv("FRONTDESK_VOICE_FACE_ID", "on")
 	for _, p := range []postLine{{Decides: "taste", Passkey: true}, {Decides: "money", Passkey: true}, {Decides: "taste", StepUp: "x"}} {
-		if voiceTapOnly(p, "approve", primaryAdminLogin) == "" {
+		if voiceTapOnly(p, "approve") == "" {
 			t.Errorf("voice may approve %+v", p)
 		}
 	}
 	// an exe.dev sign-in takes nothing by voice or Post, not even changes
 	for _, kind := range []string{"changes", "done", "backlog", "cancelled"} {
-		if voiceTapOnly(postLine{Decides: "taste", StepUp: "x"}, kind, primaryAdminLogin) == "" {
+		if voiceTapOnly(postLine{Decides: "taste", StepUp: "x"}, kind) == "" {
 			t.Errorf("voice may %s an exe.dev card", kind)
 		}
 	}
 	for _, p := range []postLine{
 		{Decides: "security"}, {Decides: "message"}, {Decides: "delete"}, {Decides: "one-way"}, {Decides: "money"}, {},
 	} {
-		if voiceTapOnly(p, "choose", primaryAdminLogin) != "" || !voiceNeedsFaceID(p, "approve") {
+		if voiceTapOnly(p, "choose") != "" || !voiceNeedsFaceID(p, "approve") {
 			t.Errorf("%+v: not voice with Face ID", p)
 		}
 		if voiceNeedsFaceID(p, "changes") {

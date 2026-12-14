@@ -189,9 +189,8 @@ type issueStarter struct {
 	hand      func(ctx context.Context, session, text string) error                             // sends a review finding to the worker of the PR it was made on
 	restart   func(t Task, heading, text string) error                                          // starts a closed task's worker again with a new section in its brief
 	prAuthor  func(ctx context.Context, repo string, n int) (name string, open bool, err error) // reads the author and state of a review finding's PR
-	stalls    *stallWatch
-	held      string          // why the last start was held for memory, or empty
-	handled   map[string]bool // the issues the PR-finding hand-over took this pass
+	held      string                                                                            // why the last start was held for memory, or empty
+	handled   map[string]bool                                                                   // the issues the PR-finding hand-over took this pass
 	off       func() bool
 	now       func() time.Time
 }
@@ -247,7 +246,7 @@ func newIssueStarter(home, adminSocket string, st *store, api dashboardIssues) *
 }
 
 // collect starts one worker per pass so the memory guard measures after each start. A held start waits for the next pass.
-func (s *issueStarter) collect(ctx context.Context, batch *stallBatch) error {
+func (s *issueStarter) collect(ctx context.Context) error {
 	if s.off() {
 		return nil
 	}
@@ -264,20 +263,13 @@ func (s *issueStarter) collect(ctx context.Context, batch *stallBatch) error {
 		return err
 	}
 	taken, live := map[string]bool{}, map[string]bool{}
-	moved := map[string]time.Time{} // the last event of any task linked to the issue
-	closed := map[string]Task{}     // the linked task that closed last; a task that only names the issue in its title is not restarted for it
-	failed := map[string]bool{}     // the newest linked task's launch failed: start tries a worker again, as before
+	closed := map[string]Task{} // the linked task that closed last; a task that only names the issue in its title is not restarted for it
+	failed := map[string]bool{} // the newest linked task's launch failed: start tries a worker again, as before
 	newest := map[string]time.Time{}
 	restarted := map[string]bool{} // a linked task was started again for the issue already: the issue's one restart is spent
 	reported := map[string]bool{}
-	touch := func(id string, t Task) {
-		if at := taskStallActivity(t); at.After(moved[id]) {
-			moved[id] = at
-		}
-	}
 	for _, l := range links {
 		t := tasks[l.task]
-		touch(l.issue, t)
 		if t.closed != "" && !launchFailed(t) && !t.closedAt.Before(closed[l.issue].closedAt) {
 			closed[l.issue] = t
 		}
@@ -293,7 +285,6 @@ func (s *issueStarter) collect(ctx context.Context, batch *stallBatch) error {
 	}
 	for _, t := range tasks {
 		for _, id := range titleIssue.FindAllString(t.Title, -1) {
-			touch(id, t) // a failed launch is a move too
 			if launchFailed(t) {
 				continue
 			}
@@ -320,9 +311,9 @@ func (s *issueStarter) collect(ctx context.Context, batch *stallBatch) error {
 	}
 	for _, i := range issues {
 		if live[i.ID] || !prWait.MatchString(i.StateNote) || i.needsWorker() && !taken[i.ID] {
-			continue // a finding that gets a worker of its own, such as one below critical on a teammate PR, stays in the stall ladder
+			continue
 		}
-		// A handed-over finding the hand-over skipped stays out of the stall ladder only while its PR is open or unreadable.
+		// Treat an already handed-off finding as live while its PR is open or unreadable.
 		if _, open, err := s.prAuthor(ctx, i.Repo, i.PR); err != nil || open {
 			live[i.ID] = true
 		}
@@ -351,9 +342,6 @@ func (s *issueStarter) collect(ctx context.Context, batch *stallBatch) error {
 			taken[i.ID] = false
 		}
 	}
-	if s.stalls != nil && batch != nil {
-		s.stalls.issues(issues, live, moved, now, batch)
-	}
 	i, ok := nextIssue(issues, taken, now)
 	if !ok {
 		return nil
@@ -371,13 +359,10 @@ func (s *issueStarter) collect(ctx context.Context, batch *stallBatch) error {
 	case err == nil:
 		held = ""
 	}
-	if held != s.held { // the limit stays, and the log and the stall ladder say when it holds starts back
+	if held != s.held {
 		s.held = held
 		if held != "" {
 			slog.Warn("issue start held", "issue", i.ID, "why", held)
-		}
-		if s.stalls != nil {
-			s.stalls.setHeld(held != "")
 		}
 	}
 	if err != nil {
@@ -470,8 +455,6 @@ func (s *issueStarter) handFindings(ctx context.Context, issues []openIssue, tas
 		}
 		t, ok := owner[prKey{i.Repo, i.PR}]
 		if !ok {
-			if !live[i.ID] { // a finding held only by a closed task still goes to its PR author first
-			}
 			continue
 		}
 		taken[i.ID], s.handled[i.ID] = true, true

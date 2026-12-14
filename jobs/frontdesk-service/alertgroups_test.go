@@ -21,7 +21,7 @@ import (
 // putAlert writes an alert as it stands, as a test's setup.
 func putAlert(t *testing.T, path string, a Alert) {
 	t.Helper()
-	if err := withAlerts(context.Background(), path, func(_ []Alert, save func(Alert) error) error { return save(a) }); err != nil {
+	if err := alerts.With(context.Background(), path, func(_ []Alert, save func(Alert) error) error { return save(a) }); err != nil {
 		t.Fatal(err)
 	}
 }

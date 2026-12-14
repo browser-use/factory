@@ -19,7 +19,7 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
-  - package-ecosystem: bun
+  - package-ecosystem: npm
     directory: /factory-ui
     schedule:
       interval: weekly

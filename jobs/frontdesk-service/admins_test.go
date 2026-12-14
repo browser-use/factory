@@ -9,6 +9,11 @@ import (
 	"time"
 )
 
+func (s *server) answerableBy(ctx context.Context, who, task string) bool {
+	asker, err := s.cfg.store.askerOfStrict(ctx, task)
+	return err == nil && s.answerable(who, asker)
+}
+
 // The admin list is exactly Admin and Bob; nothing that only looks like either, and no test or service sender, is one.
 func TestAdminsAreAdminAndBobOnly(t *testing.T) {
 	for _, who := range []string{primaryAdminLogin, secondaryAdminFixture} {

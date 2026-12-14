@@ -269,7 +269,7 @@ func cardOf(p postLine, numbers map[string]int, idx cardIndex) Approval {
 	}
 	a.Task = idx.taskID(p.Task)
 	a.Desk = cmp.Or(p.Desk, idx.askers[idx.taskID(cmp.Or(a.Task, a.Feature))])
-	a.VoiceDecides = voiceTapOnly(p, "approve", a.Desk) == ""
+	a.VoiceDecides = voiceTapOnly(p, "approve") == ""
 	a.Images = idx.imagesByID(p.Images)
 	a.Explainer = p.Explainer
 	a.Version, a.Changes = numbers[p.TS], p.Changes
@@ -540,14 +540,7 @@ func (s *server) withLoops(list []Approval) []Approval {
 	return list
 }
 
-// answerableBy says whether a card of this task is this viewer's to answer: every card is an admin's, and a teammate's are
-// those of the tasks their own desk asked for.
-func (s *server) answerableBy(ctx context.Context, who, task string) bool {
-	asker, err := s.cfg.store.askerOfStrict(ctx, task)
-	return err == nil && s.answerable(who, asker)
-}
-
-// answerable is answerableBy for a task whose asker is already read.
+// answerable reports whether the viewer is an admin or owns the asking desk.
 func (s *server) answerable(who, asker string) bool {
 	if isAdmin(who) {
 		return true
@@ -706,7 +699,7 @@ func (s *server) answerApproval(w http.ResponseWriter, r *http.Request) {
 		}
 		appPasskey := user.App == "act" && p.Passkey && body.ApprovalStatement != nil && (body.Kind == "approve" || body.Kind == "choose")
 		if err != nil || !ok || !phoneKinds[body.Kind] ||
-			(!appPasskey && (body.ApprovalStatement != nil || voiceTapOnly(p, "approve", body.Sender) != "")) {
+			(!appPasskey && (body.ApprovalStatement != nil || voiceTapOnly(p, "approve") != "")) {
 			if user.App != "" {
 				failApprovalAnswer(w, 403, "Answer this card in Factory")
 				return

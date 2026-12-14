@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"runtime"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -129,9 +128,7 @@ type pluginSupervisor struct {
 	cancel       context.CancelFunc
 	done         chan struct{}
 	enabled      atomic.Bool
-	mu           sync.Mutex
-	changed      chan struct{}
-	peer         *wire.Peer
+	peer         atomic.Pointer[wire.Peer]
 	pingInterval time.Duration
 	pingTimeout  time.Duration
 }
@@ -142,7 +139,7 @@ func newPluginSupervisor(descriptor factory.Plugin, init any, handler wire.Handl
 		startChild: startPluginChild,
 		command:    func() *exec.Cmd { return command(ctx) },
 		handler:    handler, descriptor: descriptor, init: init,
-		ctx: ctx, cancel: cancel, done: make(chan struct{}), changed: make(chan struct{}),
+		ctx: ctx, cancel: cancel, done: make(chan struct{}),
 		pingInterval: workerPingInterval, pingTimeout: workerPingTimeout,
 	}
 }
@@ -161,20 +158,6 @@ func (supervisor *pluginSupervisor) stop() {
 	supervisor.enabled.Store(false)
 	supervisor.cancel()
 	<-supervisor.done
-}
-
-func (supervisor *pluginSupervisor) publish(peer *wire.Peer) {
-	supervisor.mu.Lock()
-	defer supervisor.mu.Unlock()
-	supervisor.peer = peer
-	close(supervisor.changed)
-	supervisor.changed = make(chan struct{})
-}
-
-func (supervisor *pluginSupervisor) current() (*wire.Peer, <-chan struct{}) {
-	supervisor.mu.Lock()
-	defer supervisor.mu.Unlock()
-	return supervisor.peer, supervisor.changed
 }
 
 func (supervisor *pluginSupervisor) handshake(peer *wire.Peer) error {
@@ -214,7 +197,7 @@ func (supervisor *pluginSupervisor) supervise(initial chan<- error) {
 		}
 		if err == nil {
 			ready.Store(true)
-			supervisor.publish(child.peer)
+			supervisor.peer.Store(child.peer)
 		}
 		if initial != nil {
 			initial <- err
@@ -230,7 +213,7 @@ func (supervisor *pluginSupervisor) supervise(initial chan<- error) {
 			started := time.Now()
 			supervisor.monitor(child.peer)
 			ready.Store(false)
-			supervisor.publish(nil)
+			supervisor.peer.Store(nil)
 			if time.Since(started) >= time.Minute {
 				backoff = workerBackoffStart
 			}
@@ -273,26 +256,6 @@ func (supervisor *pluginSupervisor) monitor(peer *wire.Peer) {
 				peer.Close()
 				return
 			}
-		}
-	}
-}
-
-func (supervisor *pluginSupervisor) run(ctx context.Context, id string) {
-	for ctx.Err() == nil && supervisor.ctx.Err() == nil {
-		peer, changed := supervisor.current()
-		if peer != nil {
-			var result wire.Done
-			_, _ = peer.Call(ctx, wire.RunOp, wire.Run{Loop: id}, &result)
-			if ctx.Err() == nil && supervisor.ctx.Err() == nil {
-				peer.Close()
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-supervisor.ctx.Done():
-			return
-		case <-changed:
 		}
 	}
 }

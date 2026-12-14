@@ -57,7 +57,6 @@ func slackHost(home string) pluginHost {
 
 type slackLine = slack.Line
 type slackMessage = slack.Message
-type slackSent = slack.Sent
 
 var (
 	mrkdwn  = slack.Mrkdwn
