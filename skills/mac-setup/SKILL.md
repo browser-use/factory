@@ -1,0 +1,63 @@
+---
+name: mac-setup
+description: Turn a fresh Mac mini into an unattended agent Mac (Codex, the agent broker connection and ui-harness) with one rerunnable script. Read before setting up or repairing a factory Mac.
+model: inherit
+connectors: []
+---
+
+# Mac setup
+
+`mac-setup/setup.sh` and one config file (`mac-setup/mac-setup.conf.example`, copied to `~/.config/factory-mac/mac-setup.conf` or named by `MAC_SETUP_CONF`) make a Mac mini a factory Mac. Run it as the Mac account that will run the agents.
+
+- `check [step]` makes no lasting change (its Keychain and broker probes clean up after themselves) and prints PASS, FAIL, PERSON or SKIP per step.
+- `run [step]` fixes what it can (some steps only check, and a full run stops at the first failure it can't fix) and is safe to rerun; a finished Mac prints `0 changed`. A run waits for launchd to unload jobs it replaces.
+- `secret-set <item>` stores one line read from stdin in the login Keychain. `handback` prints the agent token's sha256 (of the trimmed token), never the token; enrolling it on the broker is a separate step. `reboot-test` restarts the Mac for the restart check.
+
+## Order for a new Mac
+1. A person, about 15 minutes, in the provider's screen sharing or web desktop: first login, automatic login on (FileVault off), and the privacy grants (Accessibility, Screen Recording, Full Disk Access if needed) to the Mac tools app only.
+2. Before the script: Xcode installed and initialized, a non-empty `~/.ssh/authorized_keys`, and `sudo -v` if sudo needs a password.
+3. Copy the config and the pinned files. If `BROKER_HEADER_ITEM` is set, store that token with `secret-set` first; then `setup.sh run 1` to `run 5`.
+4. `setup.sh handback` and enrol that sha256 on the broker.
+5. If the rules file also supplies the agent instructions, `setup.sh run 12` first; then `setup.sh run`.
+6. `setup.sh run` again must say `0 changed`.
+7. `setup.sh reboot-test`, then, untouched, `setup.sh check` over SSH after the restart (`sudo -v` first if sudo needs a password).
+
+## The twelve steps
+1. login: automatic login, FileVault off and a GUI session.
+2. grants: runs the configured `MAC_TOOLS_CHECK` for the Mac tools helper's privacy grants (a person grants them); with it unset, the step is SKIP and the grants are unchecked.
+3. ssh: a key-only sshd drop-in.
+4. tools: Xcode, and SHA-256-pinned tools; replacing Codex, its code-mode host or the broker client marks the jobs for a restart in step 7.
+5. secrets: the agent token is created if missing, and Keychain reads work in the GUI session.
+6. broker: bearer authentication to the broker (enrol the `handback` sha256 first).
+7. jobs: the Codex app-server and agent LaunchAgents; a restart with the same config uses `launchctl kickstart -k`.
+8. guard: the optional Codex PreToolUse hook, installed and trusted.
+9. ui-harness: the optional ui-harness MCP tools.
+10. file-drop: the optional file drop and its exe.dev External Connection; the first run takes the one-time enrolment token on stdin, then publish the loopback endpoint and attach it to the VM in exe.dev as `setup.sh help` shows.
+11. build-image: checks that the configured Tart image exists; with `BUILD_IMAGE=1`, build it first with `build-image.sh`.
+12. rules: a locally supplied, approved rules file.
+
+## Rules it enforces
+- Keychain items are made and read only inside the GUI session: a write takes its value on stdin or through a private FIFO into a one-shot LaunchAgent, never in arguments or output. The agent and app-server get their secrets in their process environment, and execonnect keeps its key in its private state folder.
+- The config is parsed, never sourced. Downloads are pinned by sha256.
+- `AGENT_HOME` and `FILE_DROP_DIR` must be dedicated directories (the script refuses `/` and `$HOME` themselves). A plain-HTTP broker URL is allowed only on loopback.
+- It never touches the firewall.
+- SSH goes key-only only when an authorized key is present and there are no `Match` blocks or `Include`s it can't follow.
+- Put the build home (`BUILD_TART_HOME`, default `~/.tart`) on its own APFS volume, never a folder under `/Volumes`, which is cleared at boot; the script doesn't check this.
+
+## Troubleshooting
+| Symptom | Cause | What the script checks |
+|---|---|---|
+| Keychain locked after a restart, jobs exit 51 | Automatic login off (step 1 checks), or the login keychain password differs from the account password (fix by hand) | Step 1 checks automatic login only, not the keychain password |
+| An "allow access?" prompt with nobody there | Keychain items made over SSH | Step 5 makes new items in the GUI session; delete an existing one and recreate it with `secret-set` |
+| Codex answers nothing | `codex-code-mode-host` missing or mismatched | Step 4 installs both by sha256 |
+| Codex has no broker tools | The app-server started without the MCP config | Step 7's app-server wrapper passes it |
+| Old secret names in wrappers | Names hard-coded | Names come only from the config |
+| Token hash rejected | Hash of an untrimmed token | `handback` hashes the trimmed token |
+| Connection client key or socket permissions | A shared parent directory | A private 0700 parent, checked every run |
+| Mac tools can't see the screen | Grants missing | A person grants them (step 2) |
+| The provider's web desktop breaks | Firewall changes | The script never touches the firewall |
+| Every build job fails after a restart | Build home was a plain folder under `/Volumes` | Not checked: use an APFS volume |
+| The guard hook is silently untrusted | Trust not recorded | Step 8 checks `trustStatus` |
+
+## Before trusting a change
+Prove a change to the setup in a clean macOS VM first: `check`, then `run`, a rerun that says `0 changed`, then a restart and `check`.
