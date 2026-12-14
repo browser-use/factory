@@ -6,6 +6,10 @@ set -euo pipefail
 umask 077
 unset secret_value
 
+CONNECTION_STATE=$HOME/.local/state/execonnect
+CONNECTION_RUN=$HOME/.local/state/execonnect-run
+CONNECTION_SOCKET=$CONNECTION_RUN/ctl/control.sock
+
 usage() {
     cat <<'HELP'
 Usage: setup.sh help
@@ -40,8 +44,11 @@ Build file-drop on the Mac, or in file-drop run:
   GOOS=darwin GOARCH=arm64 go build -o file-drop .
 For step 10, send the one-time execonnect enrolment token on stdin on the
 first run. Publish the loopback URL and attach it to the intended VM in exe.dev:
-  execonnect --state-dir "$HOME/.local/state/execonnect" \
-    --socket "$HOME/.local/state/execonnect-run/control.sock" \
+HELP
+    # shellcheck disable=SC2016
+    printf '  execonnect --state-dir "$HOME%s" \\\n    --socket "$HOME%s" \\\n' \
+        "${CONNECTION_STATE#"$HOME"}" "${CONNECTION_SOCKET#"$HOME"}"
+    cat <<'HELP'
     endpoint add <name> http://127.0.0.1:<FILE_DROP_PORT>
 After reboot-test, reconnect over SSH and run check to see the summary diff.
 HELP
@@ -95,13 +102,11 @@ fi
 BIN_DIR=$HOME/.local/bin
 config_dir=$HOME/.config/factory-mac
 tart_app=$HOME/Applications/tart.app
-ssh_dropin=/etc/ssh/sshd_config.d/00-key-only.conf
+ssh_config=/etc/ssh/sshd_config
+ssh_dropin=$ssh_config.d/00-key-only.conf
 launch_dir=$HOME/Library/LaunchAgents
 codex_config=$HOME/.codex/config.toml
 app_socket=$AGENT_HOME/run/codex-app.sock
-CONNECTION_STATE=$HOME/.local/state/execonnect
-CONNECTION_RUN=$HOME/.local/state/execonnect-run
-CONNECTION_SOCKET=$CONNECTION_RUN/ctl/control.sock
 AGENT_APPROVER=${AGENT_APPROVER:-}
 AGENT_APPROVAL_FROM=${AGENT_APPROVAL_FROM:-}
 AGENT_GATES=${AGENT_GATES:-}

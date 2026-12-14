@@ -38,6 +38,48 @@ ssh_effective() {
     ssh_no_password && ssh_no_password -C "user=$login_user,host=localhost,addr=127.0.0.1"
 }
 
+ssh_check_config() {
+    local result=0
+    sudo -n /bin/bash -s -- "$ssh_config" "${ssh_dropin%/*}" <<'SCAN' || result=$?
+shopt -s nullglob nocasematch
+scan() {
+    local file=$1 depth=$2 line pattern include IFS=''
+    local -a patterns
+    [[ -f $file ]] || return 0
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line =~ ^[[:space:]]*Match([[:space:]=]|$) ]] && exit 10
+        line=${line%%#*}
+        if (( depth < 16 )) && [[ $line =~ ^[[:space:]]*Include[[:space:]=]+(.*)$ ]]; then
+            line=${BASH_REMATCH[1]}
+            # Follow simple paths and globs. sshd handles quoted and escaped paths.
+            case $line in *[\"\'\\]*) continue ;; esac
+            IFS=$' \t\r' read -r -a patterns <<< "$line"
+            for pattern in "${patterns[@]}"; do
+                [[ $pattern == /* ]] || pattern=${ssh_dir}/$pattern
+                # Expand the Include glob without splitting the resulting paths.
+                for include in $pattern; do
+                    scan "$include" "$((depth + 1))"
+                done
+            done
+        fi
+    done < "$file" || exit 11
+}
+ssh_dir=${1%/*}
+shopt -s dotglob
+files=("$1" "$2"/*)
+shopt -u dotglob
+for file in "${files[@]}"; do
+    scan "$file" 0
+done
+SCAN
+    case $result in
+        0) return 0 ;;
+        10) detail="sshd has Match blocks; key-only can't be proven for every connection: remove them or set SSH_KEY_ONLY=0 and check by hand" ;;
+        *) detail='Cannot read sshd configuration. Run sudo -v, then setup.sh check 3.' ;;
+    esac
+    return 1
+}
+
 check_ssh() {
     local chip ram disk os installed desired
     chip=$(sysctl -n machdep.cpu.brand_string 2>/dev/null) || chip=unknown
@@ -47,6 +89,7 @@ check_ssh() {
     os=$(sw_vers -productVersion 2>/dev/null) || os=unknown
     local hardware="$chip, $ram, ${disk:-unknown} free, macOS $os"
     if [[ $SSH_KEY_ONLY == 0 ]]; then detail="SSH_KEY_ONLY=0. $hardware."; return 3; fi
+    ssh_check_config || return 1
     detail="Refusing to change SSH without a nonempty $HOME/.ssh/authorized_keys. $hardware."
     [[ -s $HOME/.ssh/authorized_keys ]] || return 1
     detail="SSH key-only policy is missing or ineffective. Run sudo -v, then setup.sh run 3. Check Include order, vendor settings, and Match blocks for $login_user. $hardware."
@@ -58,6 +101,7 @@ check_ssh() {
 apply_ssh() (
     local backup staging previous=0
     [[ -s $HOME/.ssh/authorized_keys ]] || return 1
+    ssh_check_config || return 1
     sudo -n sshd -T > /dev/null || return 1
     backup=$(mktemp "${TMPDIR:-/tmp}/factory-mac-sshd.XXXXXX") || return 1
     staging=''

@@ -21,6 +21,9 @@ command -v jq >/dev/null || { printf '%s\n' 'The Linux test requires jq.' >&2; e
 fail() { printf 'FAIL test: %s\n' "$*" >&2; exit 1; }
 assert() { grep -Eq "$1" <<<"$2" || fail "expected $1 in: $2"; }
 
+# shellcheck disable=SC2016
+assert '^    --socket "\$HOME/\.local/state/execonnect-run/ctl/control\.sock"' "$("$setup" help)"
+
 cat > "$MAC_SETUP_CONF" <<'CONF'
 LABEL_PREFIX=com.example.test
 AGENT_HOME="~/agent & state"
@@ -141,6 +144,23 @@ for auth in password keyboard; do
     rm "$STUB_STATE/ssh/match-$auth"
 done
 printf '%s\n' 'PASS SSH check and rollback cover login-user Match overrides for both authentication methods'
+
+ssh_match_detail="FAIL 3 ssh: sshd has Match blocks; key-only can't be proven for every connection: remove them or set SSH_KEY_ONLY=0 and check by hand"
+printf '%s\n' 'Include ssh-extra/*.conf' > "$STUB_STATE/sshd_config"
+mkdir -p "$STUB_STATE/ssh-extra"
+touch "$STUB_STATE/ssh/vendor.conf" "$STUB_STATE/ssh-extra/extra.conf"
+printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' > "$STUB_STATE/ssh/00-key-only.conf"
+for ssh_file in "$STUB_STATE/sshd_config" "$STUB_STATE/ssh/vendor.conf" "$STUB_STATE/ssh-extra/extra.conf"; do
+    original=$(cat "$ssh_file")
+    printf '%s\n' $'\t mAtCh Address 192.0.2.0/24' '    PasswordAuthentication yes' >> "$ssh_file"
+    if output=$("$setup" check 3); then fail "sshd Match Address passed check for $ssh_file"; fi
+    [[ $output == "$ssh_match_detail" ]] || fail "unexpected SSH diagnostic: $output"
+    printf '%s\n' "$original" '# Match Address 192.0.2.0/24' > "$ssh_file"
+done
+output=$("$setup" check 3) || fail "$output"
+assert '^PASS 3 ssh:' "$output"
+rm "$STUB_STATE/ssh/00-key-only.conf"
+printf '%s\n' 'PASS SSH check rejects Match Address in main, drop-in, and included configs and accepts commented directives'
 
 image_builder=$repo/build-image.sh
 printf -v digest '%064d' 0

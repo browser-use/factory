@@ -72,6 +72,8 @@ func (s spool) key(w http.ResponseWriter, r *http.Request) (string, bool) {
 }
 
 func (s spool) hasSymlink(key string) bool {
+	// A process that can write the spool (the same user, who can already read
+	// its contents) can race this check. This guards against stray links.
 	prefix := ""
 	for _, part := range strings.Split(key, "/") {
 		prefix = path.Join(prefix, part)

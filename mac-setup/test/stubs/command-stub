@@ -38,7 +38,11 @@ case $name in
         # Root paths are backed by the temporary test directory.
         translated=()
         for arg in "$@"; do
-            case $arg in /etc/ssh/sshd_config.d/*) arg=$STUB_STATE/ssh/${arg##*/} ;; esac
+            case $arg in
+                /etc/ssh/sshd_config) arg=$STUB_STATE/sshd_config ;;
+                /etc/ssh/sshd_config.d) arg=$STUB_STATE/ssh ;;
+                /etc/ssh/sshd_config.d/*) arg=$STUB_STATE/ssh/${arg##*/} ;;
+            esac
             translated+=("$arg")
         done
         if [[ $# == 0 ]]; then exec "$executable"; fi
