@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+import os
+import plistlib
+import sys
+from pathlib import Path
+
+state = Path(os.environ["STUB_STATE"])
+with (state / "argv").open("a") as log:
+    print("plutil", *sys.argv[1:], file=log)
+assert sys.argv[1] == "-lint"
+with open(sys.argv[2], "rb") as source:
+    config = plistlib.load(source)
+assert all(isinstance(config.get(key), str) for key in ("Label", "StandardOutPath", "StandardErrorPath"))
+assert config["ProgramArguments"][0].startswith("/")

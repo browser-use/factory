@@ -1,0 +1,84 @@
+#!/bin/bash
+# Runs as a one-shot LaunchAgent. Its only output file contains a status or handback digest.
+set +x
+set -uo pipefail
+umask 077
+dir=$1
+shift
+operation=$1
+security_bin=$2
+keychain=$3
+item=$4
+shift 4
+
+read_item() {
+    "$security_bin" find-generic-password -s "$1" -w "$keychain" 2>/dev/null
+}
+
+trim() {
+    trimmed=${1#"${1%%[![:space:]]*}"}
+    trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
+}
+
+hash_value() {
+    local sum
+    sum=$(printf '%s' "$1" | shasum -a 256) || return 1
+    printf '%s\n' "${sum%% *}"
+}
+
+broker_check() {
+    local url=$1 header=$2 prefix=$3 header_item=$4 token extra='' http rc=0
+    token=$(read_item "$item") || return 1
+    [[ -n $token && ! $token =~ [[:cntrl:]] ]] || return 1
+    if [[ -n $header ]]; then
+        extra=$(read_item "$header_item") || return 1
+        [[ -n $extra && ! $extra =~ [[:cntrl:]] ]] || return 1
+    fi
+    # curl's config syntax quotes backslashes and quotes independently of the shell.
+    token=${token//\\/\\\\}
+    token=${token//\"/\\\"}
+    extra=$prefix$extra
+    extra=${extra//\\/\\\\}
+    extra=${extra//\"/\\\"}
+    http=$(
+        {
+            printf 'header = "Authorization: Bearer %s"\n' "$token"
+            if [[ -n $header ]]; then printf 'header = "%s: %s"\n' "$header" "$extra"; fi
+        } | curl -q -K - --silent --proto '=http,https' --max-time 5 --output /dev/null --write-out '%{http_code}' -- "$url"
+    ) || rc=$?
+    # SSE keeps the connection open. A received 200 is sufficient on timeout.
+    [[ $http == 200 && ( $rc == 0 || $rc == 28 ) ]]
+}
+
+result=fail
+case $operation in
+    read)
+        if value=$(read_item "$item") && [[ -n $value ]]; then result=ok; fi
+        ;;
+    missing)
+        # errSecItemNotFound (-25300) as an unsigned process exit status.
+        rc=0
+        "$security_bin" find-generic-password -s "$item" "$keychain" >/dev/null 2>&1 || rc=$?
+        if [[ $rc == 44 ]]; then result=ok; fi
+        ;;
+    set)
+        # The expected hash and security's command both come through the FIFO.
+        # Verify the result independently of security -i's interactive exit status.
+        if IFS= read -r expected &&
+            "$security_bin" -i > /dev/null 2>&1 &&
+            value=$(read_item "$item") &&
+            [[ $(hash_value "$value") == "$expected" ]]; then
+            result=ok
+        fi < "$dir/input"
+        ;;
+    digest)
+        if value=$(read_item "$item"); then
+            trim "$value"
+            if [[ -n $trimmed ]]; then result=$(hash_value "$trimmed") || result=fail; fi
+        fi
+        ;;
+    broker)
+        if broker_check "$@"; then result=ok; fi
+        ;;
+esac
+printf '%s\n' "$result" > "$dir/result.new" && mv -f "$dir/result.new" "$dir/result"

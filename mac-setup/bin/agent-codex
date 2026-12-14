@@ -1,0 +1,20 @@
+#!/bin/bash
+# ShellCheck can also follow the sourced files with -x.
+# shellcheck disable=SC1091
+set -euo pipefail
+# shellcheck source=mac-setup/bin/agent-env
+. "$HOME/.local/bin/agent-env"
+AGENT_FROM=$1
+AGENT_SANDBOX=$2
+AGENT_INSTRUCTIONS=$3
+AGENT_APPROVER=$4
+AGENT_APPROVAL_FROM=$5
+AGENT_GATES=$6
+set -- codex -transcript -from "$AGENT_FROM" -sandbox "$AGENT_SANDBOX" -approval never \
+    -instructions "$AGENT_INSTRUCTIONS" -thread-file "$AGENT_HOME/codex-thread" \
+    -socket "$AGENT_HOME/run/codex-app.sock" -codex /usr/bin/false -cwd "$AGENT_HOME/work"
+if [[ -n $AGENT_APPROVER ]]; then
+    set -- "$@" -approver "$AGENT_APPROVER" -approval-from "$AGENT_APPROVAL_FROM"
+fi
+if [[ -n $AGENT_GATES ]]; then set -- "$@" -gates "$AGENT_GATES"; fi
+exec "$HOME/.local/bin/crosstalk" "$@"

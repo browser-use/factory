@@ -1,0 +1,18 @@
+#!/bin/bash
+# The hook CLI talks to Codex over a socket. Model its list and reload results.
+set -euo pipefail
+if [[ $1 != */codex-hooks ]]; then exec /usr/bin/python3 "$@"; fi
+printf 'python3 %s\n' "$*" >> "$STUB_STATE/argv"
+[[ $2 == --sock && -S $3 ]]
+case $4 in
+    reload) printf '%s\n' reloaded ;;
+    list)
+        config=$HOME/.codex/config.toml
+        [[ -f $config ]] || exit 0
+        grep -Fq 'codex-guard"' "$config" || exit 0
+        trust=untrusted
+        if grep -Fxq 'trusted_hash = "stub-hash"' "$config"; then trust=trusted; fi
+        jq -cn --arg command "$HOME/.local/bin/codex-guard" --arg trust "$trust" \
+            '{key:"guard-key",currentHash:"stub-hash",trustStatus:$trust,enabled:true,command:$command}'
+        ;;
+esac

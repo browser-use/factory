@@ -1,0 +1,23 @@
+#!/bin/bash
+# ShellCheck can also follow the sourced files with -x.
+# shellcheck disable=SC1091
+set -euo pipefail
+# shellcheck source=mac-setup/bin/agent-env
+. "$HOME/.local/bin/agent-env"
+socket=$AGENT_HOME/run/codex-app.sock
+[[ -d $AGENT_HOME/run && ! -L $AGENT_HOME/run ]] || exit 1
+rm -f "$socket"
+cd "$AGENT_HOME/work"
+url=${CROSSTALK_URL//\\/\\\\}
+url=${url//\"/\\\"}
+set -- app-server --listen "unix://$socket" \
+    -c 'shell_environment_policy.exclude=["CROSSTALK_*"]' \
+    -c "mcp_servers.crosstalk.url=\"$url/mcp\"" \
+    -c 'mcp_servers.crosstalk.bearer_token_env_var="CROSSTALK_TOKEN"' \
+    -c 'mcp_servers.crosstalk.default_tools_approval_mode="approve"'
+if [[ -n $CROSSTALK_EXTRA_HEADERS ]]; then
+    export CROSSTALK_HEADER_0="${CROSSTALK_EXTRA_HEADERS#*: }"
+    set -- "$@" -c "mcp_servers.crosstalk.env_http_headers={\"$BROKER_HEADER_NAME\"=\"CROSSTALK_HEADER_0\"}"
+fi
+unset CROSSTALK_EXTRA_HEADERS
+exec "$HOME/.local/bin/codex" "$@"

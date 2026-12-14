@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""codex-hooks: list or reload the hooks of a running Codex app-server, with no restart.
+
+  codex-hooks --sock <app-server socket> list     each hook's key, currentHash, trustStatus and command, one JSON a line
+  codex-hooks --sock <app-server socket> reload   reloads ~/.codex/config.toml into the server and its loaded threads
+
+It speaks the app-server's JSON-RPC over WebSocket on its Unix socket (stdlib only) and prints only hook metadata.
+"""
+import argparse, base64, json, os, socket, struct, sys
+
+
+class Conn:
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX)
+        self.s.settimeout(60)
+        self.s.connect(path)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall(("GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.s.recv(1)
+            if not chunk:
+                sys.exit("the app-server closed the connection during the handshake")
+            head += chunk
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            sys.exit("the app-server refused the WebSocket handshake: " + head.split(b"\r\n")[0].decode())
+
+    def send(self, msg):
+        self.frame(0x1, json.dumps(msg).encode())
+
+    def frame(self, op, data):
+        mask, n = os.urandom(4), len(data)
+        head = bytes([0x80 | op]) + (bytes([0x80 | n]) if n < 126 else
+                                bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else
+                                bytes([0x80 | 127]) + struct.pack(">Q", n))
+        self.s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def exactly(self, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = self.s.recv(n - len(buf))
+            if not chunk:
+                sys.exit("the app-server closed the connection")
+            buf += chunk
+        return buf
+
+    def recv(self):
+        message = b""
+        while True:
+            b0, b1 = self.exactly(2)
+            n = b1 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self.exactly(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self.exactly(8))[0]
+            mask = self.exactly(4) if b1 & 0x80 else None
+            data = self.exactly(n)
+            if mask:
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+            op = b0 & 0x0F
+            if op == 0x8:
+                sys.exit("the app-server closed the connection")
+            if op == 0x9:  # ping: answer with a pong carrying its data
+                self.frame(0xA, data)
+                continue
+            if op in (0x1, 0x2, 0x0):
+                message += data
+                if b0 & 0x80:
+                    return json.loads(message)
+
+    def call(self, i, method, params):
+        self.send({"id": i, "method": method, "params": params})
+        while True:
+            m = self.recv()
+            if m.get("id") == i:
+                if "error" in m:
+                    sys.exit(f"{method}: {m['error']}")
+                return m["result"]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sock", required=True)
+    ap.add_argument("action", choices=["list", "reload"])
+    a = ap.parse_args()
+    c = Conn(a.sock)
+    c.call(1, "initialize", {"clientInfo": {"name": "codex-hooks", "version": "1"}})
+    c.send({"method": "initialized"})
+    if a.action == "reload":
+        c.call(2, "config/batchWrite", {"edits": [], "reloadUserConfig": True})
+        print("reloaded")
+        return
+    for entry in c.call(2, "hooks/list", {"cwds": [os.path.expanduser("~")]})["data"]:
+        for h in entry["hooks"]:
+            print(json.dumps({"key": h["key"], "currentHash": h["currentHash"], "trustStatus": h["trustStatus"],
+                              "enabled": h["enabled"], "command": h.get("command")}))
+
+
+main()
