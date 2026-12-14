@@ -3,16 +3,21 @@
 factory is a team of Claude Code and Codex agents that builds, reviews and ships your code while you answer cards in a web app. People file tasks with an agent called Front desk; workers build on their own VMs, get an independent review and open the pull request; anything that needs a person waits as a card.
 
 <!-- demo video -->
+[![Factory demo: a production spike is fixed with no one at a keyboard, and a person approves the release with one tap](docs/demo.webp)](docs/demo.mp4)
 
 ## Quick Start
 
 Paste this into Claude Code or Codex on a Linux machine:
 
 ```text
-Set up factory: clone https://github.com/browser-use/factory into ~/software-factory, install Go 1.27.4 or later and Node.js 24 with npm if they're missing, and run ./setup.sh. Ask me for my Google OAuth client ID and secret, my admin email, and the HTTPS address the web app will be served at. Then start the Gate, Front desk and the web app as background services with my values, following "Real sign-in" in skills/factory/references/install.md, and tell me the Google redirect URI to register. Check that the web app answers 200 and that its Google sign-in sends me to accounts.google.com with my client ID, create a test task and card, and show me the card list. Finish with the link I open to sign in.
+Set up factory: clone https://github.com/browser-use/factory into ~/software-factory, install Go 1.27.4 or later and Node.js 24 with npm if they're missing, and run ./setup.sh. Ask me for my Google OAuth client ID and secret, my admin email, and the HTTPS address that forwards to the web app (a reverse proxy with a certificate). Then start the Gate, Front desk and the web app as background services with my values, following "Real sign-in" in skills/factory/references/install.md, and tell me the Google redirect URI to register. Check that the web app answers 200 and that its Google sign-in sends me to accounts.google.com with my client ID, create a test task and card, and show me the card list.
 ```
 
 Full steps: [install guide](skills/factory/references/install.md).
+
+## How it works
+
+![People use the web app; the gate signs them in; Front desk hands briefs to Claude Code and Codex on agent VMs, which open, review and merge pull requests on GitHub](docs/architecture.svg)
 
 ## How it compares
 
@@ -21,7 +26,7 @@ Full steps: [install guide](skills/factory/references/install.md).
 | Works with | Claude Code and Codex | Devin's own agent | Codex | Claude Code |
 | Where agents run | Your own Linux VMs | Devin's cloud machines; dedicated VPC or your infrastructure on Enterprise | A cloud VM per task | Your machine (`claude --bg`), or Anthropic's cloud with `--cloud` |
 | How people approve | Cards in a web app, signed in with Google and a passkey | Devin web app, Slack buttons for some requests, GitHub reviews | Review the diff, then open a pull request | Answer permission prompts in agent view |
-| Learns skills nightly | Yes: a nightly run turns what agents learned into a reviewed pull request to its skills | Daily memory consolidation ("Dreaming") | Opt-in local memories; AGENTS.md you write | Auto memory per project; CLAUDE.md you write |
+| Learns skills nightly | Yes, once workers run: each night new agent memory becomes a skills pull request for review | Daily memory consolidation ("Dreaming") | Opt-in local memories; AGENTS.md you write | Auto memory per project; CLAUDE.md you write |
 | Open source | Yes, MIT | No | CLI yes (Apache-2.0), cloud service no | No |
 
 Compared on 14 Dec 2026 against each product's public docs.

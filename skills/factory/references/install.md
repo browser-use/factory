@@ -83,9 +83,10 @@ Run the same three commands as the smoke test, with your own values in place of 
 | `FRONTDESK_ADMIN_LOGIN`, `FRONTDESK_STAFF_DOMAIN` | That email's local part (`alice`) and domain (`example.com`) |
 | `GATE_ORIGIN`, `FRONTDESK_PUBLIC_ORIGIN`, `FACTORY_PUBLIC_ORIGIN` | The HTTPS origin people open, for example `https://factory.example.com` |
 | `GATE_RP_BASE_DOMAIN` | The origin's host name or a parent domain of it (`factory.example.com`); the origin must be at or below it |
-| `GATE_PASSKEY_DEADLINE` | Until when a first passkey can be added without an admin |
+| `GATE_APPROVER_EMAIL`, `GATE_APPROVER_LOGIN` | Your admin email and its local part; without them the Gate refuses passkey-card approvals |
+| `GATE_PASSKEY_DEADLINE` | Until when people can add their first passkey without an admin, within 10 minutes of signing in from the same address |
 
-Register `<origin>/api/gate/callback/google` as an authorized redirect URI on the Google client. Serve the web app at the origin through an HTTPS reverse proxy; keep the Gate and Front desk on `127.0.0.1`.
+Register `<origin>/api/gate/callback/google` as an authorized redirect URI on the Google client. You need a host name with a certificate and a reverse proxy that forwards it to `WEB_PORT` (for example Caddy's `reverse_proxy 127.0.0.1:3000`); keep the Gate and Front desk on `127.0.0.1`.
 
 Check it before you sign in. The web app should answer `200`, and its Google sign-in should redirect to `accounts.google.com` with your client ID:
 
@@ -96,14 +97,17 @@ curl -sS -o /dev/null -w '%{redirect_url}\n' "http://127.0.0.1:${WEB_PORT:-3000}
 
 Then open `<origin>/auth/gate`, sign in with Google and add a passkey.
 
+Known limit in this version: a Gate started with `-listen` doesn't learn the browser's address, and the first passkey and passkey sessions need it, so browser sign-in only completes when the Gate runs behind the Vercel deployment (`factory-gate/doc.go`). Everything up to the Google redirect works locally.
+
 ## Front desk agent
 
-Front desk is the agent people talk to; it starts a worker for each task. Workers need `claude` on `PATH` and signed in, this checkout at `~/software-factory`, and the live copy of the rules at `~/factory-live`, which can be the same checkout:
+Front desk is the agent people talk to; it starts a worker for each task. Workers need `claude` on `PATH` and signed in, this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`:
 
 ```sh
 ln -sfn ~/software-factory ~/factory-live
+mkdir -p ~/.local/bin && ln -sfn ~/software-factory/dist/frontdesk-service ~/.local/bin/frontdesk-service
 mkdir -p .claude && ln -sfn ../skills .claude/skills
 claude --bg -n "Front desk" "Run Front desk: follow skills/front-desk/SKILL.md and config/AGENTS.md."
 ```
 
-Restart `frontdesk-service serve` after the link exists, so it sees the workers' settings. Talk to Front desk with `claude agents`; it starts each worker with `dist/frontdesk-service start`. The [agent guide](../SKILL.md) lists the commands agents use.
+Restart `frontdesk-service serve` after the links exist, so it sees the workers' settings. Talk to Front desk with `claude agents`. Known limit in this version: chat messages sent from the web app wait in Front desk's queue, because the channel that delivers them to the session isn't in the repository yet. Cards work both ways. The [agent guide](../SKILL.md) lists the commands agents use.
