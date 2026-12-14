@@ -28,8 +28,6 @@ var _ factory.Host = pluginHost{}
 
 type pluginHost struct {
 	githubProjects    string
-	githubCheckout    string
-	githubMainRef     string
 	githubFilesClient *github
 	githubFilesRepos  map[string]bool
 	githubRefresh     func()
@@ -53,8 +51,6 @@ type pluginHost struct {
 	notify            func()
 	spendApproval     func(context.Context, string, string) (bool, error)
 	releaseApproval   func(context.Context, string, string) error
-	transitionReview  func(context.Context, string) (string, bool, error)
-	cardBlobs         blobStore
 	cardErrors        io.Writer
 }
 

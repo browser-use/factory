@@ -143,20 +143,12 @@ func TestFactoryVMDiskAlertOncePerDay(t *testing.T) {
 		cleared := raised.Add(10 * time.Minute)
 		return Alert{ID: key, Key: key, Title: key, Source: "Factory VM metrics", Cause: "c", URL: factoryDashboard, Check: "true", RaisedAt: raised, ClearedAt: &cleared}
 	}
-	err := withAlerts(context.Background(), path, func(_ []Alert, save func(Alert) error) error {
-		for _, a := range []Alert{
-			closed("factory-vm:disk:checks-worker", now.Add(-23*time.Hour)),
-			closed("factory-vm:disk:review-worker", now.Add(-25*time.Hour)),
-			closed("factory-vm:memory:checks-worker", now.Add(-time.Hour)),
-		} {
-			if err := save(a); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	for _, alert := range []Alert{
+		closed("factory-vm:disk:checks-worker", now.Add(-23*time.Hour)),
+		closed("factory-vm:disk:review-worker", now.Add(-25*time.Hour)),
+		closed("factory-vm:memory:checks-worker", now.Add(-time.Hour)),
+	} {
+		putAlert(t, path, alert)
 	}
 	if err := metric.Check(context.Background()); err != nil {
 		t.Fatal(err)

@@ -54,7 +54,6 @@ func ghAPI() string {
 
 type github = ghclient.Client
 type pull = ghclient.Pull
-type run = ghclient.Run
 
 var (
 	errRepoUnreadable = ghclient.ErrRepoUnreadable

@@ -194,12 +194,6 @@ func (state ledgerMatchState) unused(line map[string]any) bool {
 	return hasID && ledgerKey(id) && !state.used[id] && (press == nil || ledgerKey(press) && !state.revoked[press])
 }
 
-func (state ledgerMatchState) active(line map[string]any, now time.Time) bool {
-	id, _ := line["id"].(string)
-	press := line["press"]
-	return !state.revoked[id] && (press == nil || ledgerKey(press) && !state.revoked[press]) && !expired(line, now)
-}
-
 func ledgerKey(value any) bool { return value == nil || reflect.TypeOf(value).Comparable() }
 
 // ledgerMatch returns eligible approvals whose scope has every key of scope with the same value. A teammate's answer on

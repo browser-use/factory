@@ -27,7 +27,7 @@ func TestAdminHearsOnlyOfCardsAndLiveTasks(t *testing.T) {
 			t.Fatalf("got %d %s", w.Code, w.Body)
 		}
 	}
-	s.notes.pushNotification(context.Background(), notification{Login: primaryAdminLogin, Title: "2 stalled items", Task: stallsThread, URL: "/factory?task=stalls"}, "Stalled")
+	s.notes.pushNotification(context.Background(), notification{Login: primaryAdminLogin, Title: "2 stalled items", Task: "stalls", URL: "/factory?task=stalls"}, "Stalled")
 	if got := pushedTo(f); len(got) != 0 {
 		t.Fatalf("pushed to %v", got)
 	}
@@ -129,35 +129,6 @@ func TestAdminHearsOfALateChange(t *testing.T) {
 	}
 }
 
-// The stall rule's Admin step reaches his Front desk as one inbox line, however often it is retried, and never his devices.
-func TestAStallReportGoesToFrontDesk(t *testing.T) {
-	s, f := notifyFixture(t)
-	st := s.cfg.store
-	note := notification{Login: primaryAdminLogin, Task: "t1", Tag: "task:t1@1", Title: "t1 is stalled", Body: "No activity for 30 min", URL: "/factory?task=t1"}
-	for range 2 {
-		if err := st.stallToFrontDesk(context.Background(), note); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var lines []string
-	rows, err := st.db.Query("SELECT line FROM messages WHERE desk = ?", primaryAdminLogin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var line string
-		rows.Scan(&line)
-		lines = append(lines, line)
-	}
-	if len(lines) != 1 || !strings.Contains(lines[0], "stall report · t1 · t1 is stalled") || !strings.Contains(lines[0], `"sender":"factory-cards"`) {
-		t.Fatalf("Front desk's inbox: %q", lines)
-	}
-	if got := pushedTo(f); len(got) != 0 {
-		t.Fatalf("pushed to %v", got)
-	}
-}
-
 // A Live notification that could not be kept is tried again on the next read, and only once it is kept does it count as told.
 func TestALiveNotificationThatFailsIsRetried(t *testing.T) {
 	st, now := deriveStore(t)
@@ -191,14 +162,5 @@ func TestALiveNotificationThatFailsIsRetried(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("wentLive called %d times, want a failure and one retry", calls)
-	}
-}
-
-// The stall rule's Admin step that fails to reach Front desk fails the report, so the stall rule sends it again.
-func TestAStallReportThatFailsToReachFrontDeskIsNotCounted(t *testing.T) {
-	f := newStallFixture(t)
-	f.w.push = func(context.Context, notification) error { return errors.New("database is locked") }
-	if f.w.report(context.Background(), notification{Login: primaryAdminLogin, Task: stallsThread, Tag: "issue:m:1", Title: "Factory issue is stalled"}, "body", f.now) {
-		t.Fatal("a report whose Front desk line failed counted as sent")
 	}
 }

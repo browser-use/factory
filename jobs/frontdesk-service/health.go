@@ -448,8 +448,7 @@ func failedReasons(failed []healthEvent) string {
 func (p *healthProbe) raise(ctx context.Context, key, title, cause, okFile string) {
 	brief := filepath.Join(p.dir, "brief-"+strings.ReplaceAll(key, ":", "-")+".md")
 	text := healthBrief(title, cause)
-	switch key {
-	case clockKey:
+	if key == clockKey {
 		text = clockBrief(cause)
 	}
 	if err := writeAtomic(brief, []byte(text)); err != nil {

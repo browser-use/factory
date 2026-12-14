@@ -112,7 +112,7 @@ func TestDoctorMessageIsDeliverable(t *testing.T) {
 
 // No login's message, which Front desk may pass on to Admin, names a command.
 func TestDoctorNamesNoCommand(t *testing.T) {
-	for _, c := range loginChecks(DefaultPlugins(), t.TempDir()) {
+	for _, c := range loginChecks(t.TempDir()) {
 		if strings.Contains(c.how, "`") || strings.Contains(c.how, " login") {
 			t.Errorf("%s: %q", c.name, c.how)
 		}

@@ -120,7 +120,7 @@ func (out *slackLimitedWriter) Write(data []byte) (int, error) {
 }
 
 func collectSlackBatch(process *pluginSupervisor, ctx context.Context, at time.Time, floor float64, sent map[string]bool) (slack.Batch, func(context.Context) error, error) {
-	peer, _ := process.current()
+	peer := process.peer.Load()
 	if peer == nil || !process.enabled.Load() {
 		return slack.Batch{}, nil, wire.Unavailable
 	}
@@ -150,7 +150,7 @@ func collectSlackBatch(process *pluginSupervisor, ctx context.Context, at time.T
 
 func slackProcessRoute(process *pluginSupervisor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		peer, _ := process.current()
+		peer := process.peer.Load()
 		if peer == nil || !process.enabled.Load() {
 			slackRouteFailure(w, wire.Unavailable)
 			return

@@ -113,7 +113,7 @@ func fetchReviewDB(dst string) error {
 	data, stderr, err := sshRetry(ctx, func() *exec.Cmd {
 		host := os.Getenv("FRONTDESK_BACKUP_SSH")
 		path := env("FRONTDESK_BACKUP_REMOTE_DB", "review-worker/state.db")
-		return exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "--", host,
+		return exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "--", host, //nolint:gosec // SSH is fixed, the destination is operator-configured and follows --, and the remote DB path is shell-quoted.
 			`set -e; db=`+shellQuote(path)+`; test -s "$db" || { echo "$db is missing" >&2; exit 1; }
 			t=$(mktemp); trap 'rm -f "$t"' EXIT; sqlite3 -readonly "$db" ".backup '$t'"; cat "$t"`)
 	})

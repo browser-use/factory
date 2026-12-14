@@ -434,7 +434,8 @@ func TestSlackProcessSecretScan(t *testing.T) {
 		return child.peer, stop
 	}
 	peer, stop := connect(slackDaemon, slackDaemonHandler(slackConfig))
-	process := &pluginSupervisor{peer: peer}
+	process := &pluginSupervisor{}
+	process.peer.Store(peer)
 	process.enabled.Store(true)
 	startTestAdmin(t, filepath.Join(home, ".local", "state", "front-desk", "admin.sock"), adminHandler("", nil, nil, nil, nil, &server{cfg: config{slackProcess: process}}))
 	writeLines(t, filepath.Join(slackStateDir(home), "cursor"), strings.TrimSpace(slackStartCursor))
@@ -484,7 +485,8 @@ func TestSlackProcessSecretScan(t *testing.T) {
 		}
 		return brokenHandler(ctx, op, raw, emit)
 	})
-	brokenProcess := &pluginSupervisor{peer: peer}
+	brokenProcess := &pluginSupervisor{}
+	brokenProcess.peer.Store(peer)
 	brokenProcess.enabled.Store(true)
 	brokenAdmin := adminHandler("", nil, nil, nil, nil, &server{cfg: config{slackProcess: brokenProcess}})
 	response := do(brokenAdmin, http.MethodGet, "/slack/auth.test", "", "")
@@ -732,6 +734,22 @@ func TestSlackProcessFeedParity(t *testing.T) {
 	}
 }
 
+func waitForSlackWorkerRestart(t *testing.T, ctx context.Context, process *pluginSupervisor, oldPeer *wire.Peer) {
+	t.Helper()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if peer := process.peer.Load(); peer != nil && peer != oldPeer {
+			return
+		}
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatal("worker was not restarted")
+		}
+	}
+}
+
 func ExportTestSlackWorkerCrashBetweenAcks(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -748,7 +766,7 @@ func ExportTestSlackWorkerCrashBetweenAcks(t *testing.T) {
 	inbox := filepath.Join(dir, "inbox.jsonl")
 	factorySwitch := filepath.Join(home, "factory-switch.json")
 	acks := newIssueAcks(st, time.Now, factorySwitch, func(context.Context, string) (bool, error) { return true, nil }, dashboardIssues{})
-	oldPeer, _ := process.current()
+	oldPeer := process.peer.Load()
 	oldCmd := current.Load()
 	crash := true
 	var coreAcks int
@@ -779,17 +797,7 @@ func ExportTestSlackWorkerCrashBetweenAcks(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	for {
-		peer, changed := process.current()
-		if peer != nil && peer != oldPeer {
-			break
-		}
-		select {
-		case <-changed:
-		case <-ctx.Done():
-			t.Fatal("worker was not restarted")
-		}
-	}
+	waitForSlackWorkerRestart(t, ctx, process, oldPeer)
 	crash = false
 	feed.Tick(t.Context())
 	if coreAcks != 2 || strings.Count(slackReadFile(t, inbox), "\n") != 2 || slackReadFile(t, cursor) == slackStartCursor {
@@ -814,7 +822,7 @@ func ExportTestSlackWorkerCrashAfterPing(t *testing.T) {
 		current.Store(cmd)
 		return cmd
 	})
-	oldPeer, _ := process.current()
+	oldPeer := process.peer.Load()
 	oldCmd := current.Load()
 	dir := slackStateDir(home)
 	cursor := writeLines(t, filepath.Join(dir, "cursor"), strings.TrimSpace(slackStartCursor))
@@ -871,17 +879,7 @@ func ExportTestSlackWorkerCrashAfterPing(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	for {
-		peer, changed := process.current()
-		if peer != nil && peer != oldPeer {
-			break
-		}
-		select {
-		case <-changed:
-		case <-ctx.Done():
-			t.Fatal("worker was not restarted")
-		}
-	}
+	waitForSlackWorkerRestart(t, ctx, process, oldPeer)
 	feed.Tick(ctx)
 	if !retried || slackReadFile(t, inbox) != committed {
 		t.Fatal("replacement worker did not complete an empty retry without duplicating committed lines")

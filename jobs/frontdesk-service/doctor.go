@@ -161,7 +161,7 @@ func fresh(path string, within, now float64) (status string, at float64) {
 	return loginOK, at
 }
 
-func loginChecks(registrations []Registration, home string) []loginCheck {
+func loginChecks(home string) []loginCheck {
 	uses := connectorUses(home)
 	return []loginCheck{
 		{"claude", func(now float64, state loginState) loginResult {
@@ -335,7 +335,7 @@ type loginDoctor struct {
 func newLoginDoctor(registrations []Registration, home string) *loginDoctor {
 	return &loginDoctor{
 		statePath: filepath.Join(home, ".local", "state", "logins", "state.json"),
-		checks:    loginChecks(registrations, home),
+		checks:    loginChecks(home),
 		tell: func(name, status, detail, breaks, how string, now float64) error {
 			text := fmt.Sprintf("The %s sign-in is %s: %s. If it is not renewed: %s. To renew: %s (skill front-desk, Sign-ins).", name, status, detail, breaks, how)
 			st, err := openHomeStore(registrations, context.Background(), home)

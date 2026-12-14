@@ -131,20 +131,6 @@ func recordsAs[T any](ctx context.Context, st *store, table string) []T {
 	return out
 }
 
-func readRecordsAs[T any](ctx context.Context, st *store, table string) ([]T, error) {
-	raw, err := st.records(ctx, table)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]T, len(raw))
-	for index, line := range raw {
-		if err := json.Unmarshal(line, &out[index]); err != nil {
-			return nil, fmt.Errorf("read %s line %d: %w", table, index+1, err)
-		}
-	}
-	return out, nil
-}
-
 // openHomeStoreReadOnly opens tasks.db under home for reads only: no schema, no copy, no write. It works where the state
 // directory is mounted read-only, as in a side chat, since the service keeps the WAL files in place.
 func openHomeStoreReadOnly(ctx context.Context, home string) (*store, error) {

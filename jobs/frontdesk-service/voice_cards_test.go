@@ -127,12 +127,12 @@ func TestVoiceRefusesTapOnlyCards(t *testing.T) {
 		{Decides: "security"}, {Decides: "message"}, {Decides: "delete"}, {Decides: "one-way"}, {Decides: "money"}, {},
 		{Why: "taste"},
 	} {
-		if voiceTapOnly(p, "approve", "") == "" || voiceTapOnly(p, "choose", "") == "" {
+		if voiceTapOnly(p, "approve") == "" || voiceTapOnly(p, "choose") == "" {
 			t.Fatalf("approvable by voice: %+v", p)
 		}
 	}
-	if voiceTapOnly(postLine{Decides: "taste"}, "approve", "") != "" || voiceTapOnly(postLine{Decides: "admin-word"}, "choose", "") != "" ||
-		voiceTapOnly(postLine{Decides: "money"}, "backlog", "") != "" {
+	if voiceTapOnly(postLine{Decides: "taste"}, "approve") != "" || voiceTapOnly(postLine{Decides: "admin-word"}, "choose") != "" ||
+		voiceTapOnly(postLine{Decides: "money"}, "backlog") != "" {
 		t.Fatal("refused a voice action that is allowed")
 	}
 }
@@ -492,7 +492,7 @@ func TestAskKeepsWhoDecides(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil || got.Decides != "money" || got.Why != "Test card for the voice check." {
 		t.Fatalf("post: %s", raw)
 	}
-	if voiceTapOnly(got, "approve", "") == "" {
+	if voiceTapOnly(got, "approve") == "" {
 		t.Fatal("a money card is approvable by voice")
 	}
 }

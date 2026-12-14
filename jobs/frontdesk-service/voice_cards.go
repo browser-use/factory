@@ -40,21 +40,15 @@ const (
 	voiceConfirmLate  = 35 * time.Second
 )
 
-// voiceSpokenConfirm is the service switch for a spoken "confirm" (FRONTDESK_VOICE_SPOKEN_CONFIRM): "on" for everyone,
-// "test" only for test logins (the staging check; one service answers both gates), anything else off. Off, only a tap
-// on Confirm answers a read-back.
-func voiceSpokenConfirm(sender string) bool {
-	switch env("FRONTDESK_VOICE_SPOKEN_CONFIRM", "") {
-	case "on":
-		return true
-	}
-	return false
+// voiceSpokenConfirm enables spoken confirmation only when explicitly set to "on".
+func voiceSpokenConfirm() bool {
+	return env("FRONTDESK_VOICE_SPOKEN_CONFIRM", "") == "on"
 }
 
 // deviceMayConfirm is whether a phone or Mac key's spoken confirm may carry out pend: the kinds and cards its tap may.
-func (a *answers) deviceMayConfirm(ctx context.Context, pend voicePending, sender string) bool {
+func (a *answers) deviceMayConfirm(ctx context.Context, pend voicePending) bool {
 	p, found, err := a.post(ctx, pend.Card)
-	return err == nil && found && phoneKinds[pend.Kind] && voiceTapOnly(p, "approve", sender) == ""
+	return err == nil && found && phoneKinds[pend.Kind] && voiceTapOnly(p, "approve") == ""
 }
 
 // voiceChangesMax bounds changes asked for by voice, so the read-back says all of them.
@@ -287,9 +281,8 @@ func (v *voiceCards) peek(desk, sender string) (voicePending, bool) {
 	return p, ok && time.Since(p.At) <= voicePendingTTL
 }
 
-// voiceTapOnly says why a card can't take this action by voice or from Post, or "" when it can. who is the person or
-// desk asking, for the Face ID switch (voiceFaceIDOn). A card it allows may still need Face ID (voiceNeedsFaceID).
-func voiceTapOnly(p postLine, kind string, who string) string {
+// voiceTapOnly says why a card cannot take this action by voice or from Post, or "" if it can.
+func voiceTapOnly(p postLine, kind string) string {
 	if p.Passkey {
 		return "this card needs the passkey on screen"
 	}
@@ -299,7 +292,7 @@ func voiceTapOnly(p postLine, kind string, who string) string {
 	if kind != "approve" && kind != "choose" {
 		return ""
 	}
-	if voiceNeedsFaceID(p, kind) && !voiceFaceIDOn(who) {
+	if voiceNeedsFaceID(p, kind) && !voiceFaceIDOn() {
 		return "approving this card needs a tap on screen"
 	}
 	return ""
@@ -316,15 +309,9 @@ func voiceNeedsFaceID(p postLine, kind string) bool {
 	return !slices.Contains(voiceDecides, p.Decides)
 }
 
-// voiceFaceIDOn is the service switch for cards that need Face ID (FRONTDESK_VOICE_FACE_ID): "on" for everyone, "test"
-// only for test logins and desks (the staging check; one service answers both gates), anything else off. Off, voice and
-// Post answer only taste and admin's-word cards, as before.
-func voiceFaceIDOn(who string) bool {
-	switch env("FRONTDESK_VOICE_FACE_ID", "") {
-	case "on":
-		return true
-	}
-	return false
+// voiceFaceIDOn enables voice and Post for cards that require Face ID only when explicitly set to "on".
+func voiceFaceIDOn() bool {
+	return env("FRONTDESK_VOICE_FACE_ID", "") == "on"
 }
 
 // voiceTitle is how a read-back names the card.
@@ -337,7 +324,7 @@ func voiceTitle(p postLine) string {
 }
 
 // voiceReadback is what Post says before the person confirms: the card's title and the action, with the option's label.
-func voiceReadback(p postLine, kind, choice, text, sender string) string {
+func voiceReadback(p postLine, kind, choice, text string) string {
 	title := voiceTitle(p)
 	var ask string
 	switch kind {
@@ -354,7 +341,7 @@ func voiceReadback(p postLine, kind, choice, text, sender string) string {
 	case "done":
 		ask = fmt.Sprintf("Mark %q done?", title)
 	}
-	if !voiceSpokenConfirm(sender) {
+	if !voiceSpokenConfirm() {
 		return ask + readbackTapOnly
 	}
 	return ask + readbackSpoken
@@ -418,7 +405,7 @@ func (a *answers) proposeByVoice(ctx context.Context, ts, kind, choice, text str
 	if !ok {
 		return "", badAnswer("no such post")
 	}
-	if why := voiceTapOnly(p, kind, m.Sender); why != "" {
+	if why := voiceTapOnly(p, kind); why != "" {
 		return "", &answerError{409, why + ": tell the person, and show the card"}
 	}
 	switch same, err := a.sameTitleOpen(ctx, ts, voiceTitle(p)); {
@@ -453,7 +440,7 @@ func (a *answers) proposeByVoice(ctx context.Context, ts, kind, choice, text str
 		voiceProof: voiceProof{Request: firstRunes(m.Text, 500), RequestID: m.ID, Card: ts, Title: voiceTitle(p)},
 		Kind:       kind, Choice: choice, Text: text, At: time.Now(), FaceID: voiceNeedsFaceID(p, kind),
 	}
-	pend.Readback = voiceReadback(p, kind, choice, text, m.Sender)
+	pend.Readback = voiceReadback(p, kind, choice, text)
 	if why := a.voice.put(m.Desk, m.Sender, pend, m.saidAt()); why != "" {
 		return "", &answerError{409, why}
 	}
@@ -484,7 +471,7 @@ func (a *answers) confirmByVoice(ctx context.Context, desk string, line InboxLin
 		}
 		return ""
 	}
-	if confirm && !voiceSpokenConfirm(line.Sender) {
+	if confirm && !voiceSpokenConfirm() {
 		// spoken confirm is off: the read-back stays on screen for the tap it asks for
 		if p, ok := a.voice.peek(desk, line.Sender); ok {
 			return fmt.Sprintf("Nothing was answered on %q yet: tap Confirm on screen.", p.Title)
@@ -512,7 +499,7 @@ func (a *answers) confirmByVoice(ctx context.Context, desk string, line InboxLin
 		case line.Device && time.Since(pend.ArmedAt) < voiceConfirmFrom:
 			// a device key's own measure is not taken alone: the service's clock must agree the countdown ran
 			why = "the confirm came before the countdown ended"
-		case line.Device && !a.deviceMayConfirm(ctx, pend, line.Sender):
+		case line.Device && !a.deviceMayConfirm(ctx, pend):
 			why = "Post on a phone or Mac can only approve, choose or ask for changes on this card by a tap"
 		}
 		if why == "" && a.needsFaceID(ctx, pend) {
@@ -557,7 +544,7 @@ func (a *answers) carryOut(ctx context.Context, desk, sender string, pend voiceP
 	ctx = withCardPress(withVoiceProof(ctx, proof))
 	// the card as it is now: still voice-answerable, and showing what was read back
 	p, ok, err := a.post(ctx, pend.Card)
-	if err != nil || !ok || voiceTapOnly(p, pend.Kind, sender) != "" {
+	if err != nil || !ok || voiceTapOnly(p, pend.Kind) != "" {
 		return fmt.Sprintf("Nothing was answered on %q: it can't be answered by voice now.", pend.Title)
 	}
 	if voiceNeedsFaceID(p, pend.Kind) && deviceProofFrom(ctx) == nil {
@@ -623,7 +610,7 @@ func (s *server) voicePendingRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := gateUserFrom(r)
-	view := voicePendingView{ID: p.ID, RequestID: p.RequestID, Spoken: user.App == "" && voiceSpokenConfirm(who), Armed: p.Armed, Spent: p.Spent, Card: p.Card, Title: p.Title, Kind: p.Kind, Choice: p.Choice,
+	view := voicePendingView{ID: p.ID, RequestID: p.RequestID, Spoken: user.App == "" && voiceSpokenConfirm(), Armed: p.Armed, Spent: p.Spent, Card: p.Card, Title: p.Title, Kind: p.Kind, Choice: p.Choice,
 		Readback: p.Readback, ExpiresAt: p.At.Add(voicePendingTTL).UTC().Format(time.RFC3339), Heard: p.Heard,
 		FaceID: p.FaceID}
 	if p.Armed {
@@ -685,7 +672,7 @@ func (s *server) factoryVoiceConfirm(w http.ResponseWriter, r *http.Request) {
 	if user.Voice {
 		// the phone confirms only what it may answer directly: an approve, choice or changes on a card voice may approve;
 		// the gate checked Face ID or Touch ID signed this confirm, which is what a card that needs it rests on
-		if p, found, err := s.cfg.answers.post(ctx, pend.Card); err != nil || !found || !phoneKinds[pend.Kind] || voiceTapOnly(p, "approve", person) != "" {
+		if p, found, err := s.cfg.answers.post(ctx, pend.Card); err != nil || !found || !phoneKinds[pend.Kind] || voiceTapOnly(p, "approve") != "" {
 			factoryError(w, 403, "Post on a phone or Mac can only approve, choose or ask for changes; do this in Factory")
 			return
 		}

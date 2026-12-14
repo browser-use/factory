@@ -1,7 +1,6 @@
 package frontdesk
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -16,7 +15,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -386,47 +384,6 @@ func (s *server) storeFiles(ctx context.Context, files []FileRef) error {
 		stored = append(stored, key)
 	}
 	return nil
-}
-
-// sweepFiles removes each entry of dir older than maxAge.
-func sweepFiles(dir string, maxAge time.Duration, now time.Time) {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > maxAge {
-			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
-		}
-	}
-}
-
-// watchKeep is how long the watcher's samples and Monitor's comparison log are kept.
-const watchKeep = 14 * 24 * time.Hour
-
-// trimLog drops the lines of a JSON-lines log whose "at" is older than maxAge, replacing the file in one rename; a line
-// without a readable time is kept. It acts only once a line is a day past maxAge, so about once a day: a line appended
-// between its read and its rename is lost, and that window should be rare. A missing file is left alone.
-func trimLog(path string, maxAge time.Duration, now time.Time) {
-	raw, err := os.ReadFile(path) //nolint:gosec // The log path is fixed under the operator home.
-	if err != nil {
-		return
-	}
-	var kept bytes.Buffer
-	dropped, due := false, false
-	for line := range bytes.Lines(raw) {
-		var l struct {
-			At time.Time `json:"at"`
-		}
-		if json.Unmarshal(line, &l) == nil && !l.At.IsZero() && now.Sub(l.At) > maxAge {
-			dropped, due = true, due || now.Sub(l.At) > maxAge+24*time.Hour
-			continue
-		}
-		kept.Write(line)
-	}
-	if !dropped || !due {
-		return
-	}
-	if err := writeAtomic(path, kept.Bytes()); err != nil {
-		slog.Error(fmt.Sprintf("trim %s: %v", path, err))
-	}
 }
 
 // asWebP replaces a PNG or JPEG attachment with its WebP, beside it on this VM under the same name with .webp, so Front
