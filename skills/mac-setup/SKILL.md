@@ -10,7 +10,7 @@ connectors: []
 `mac-setup/setup.sh` and one config file (`mac-setup/mac-setup.conf.example`, copied to `~/.config/factory-mac/mac-setup.conf` or named by `MAC_SETUP_CONF`) make a Mac mini a factory Mac. Run it as the Mac account that will run the agents.
 
 - `check [step]` makes no lasting change (its Keychain and broker probes clean up after themselves) and prints PASS, FAIL, PERSON or SKIP per step.
-- `run [step]` fixes what fails and is safe to rerun; a finished Mac prints `0 changed`. A run waits for launchd to unload jobs it replaces.
+- `run [step]` fixes what it can (some steps only check, and a full run stops at the first failure it can't fix) and is safe to rerun; a finished Mac prints `0 changed`. A run waits for launchd to unload jobs it replaces.
 - `secret-set <item>` stores one line read from stdin in the login Keychain. `handback` prints the agent token's sha256 (of the trimmed token), never the token; enrolling it on the broker is a separate step. `reboot-test` restarts the Mac for the restart check.
 
 ## Order for a new Mac
@@ -24,7 +24,7 @@ connectors: []
 
 ## The twelve steps
 1. login: automatic login, FileVault off and a GUI session.
-2. grants: the Mac tools helper's privacy grants (a person grants them).
+2. grants: runs the configured `MAC_TOOLS_CHECK` for the Mac tools helper's privacy grants (a person grants them); with it unset, the step is SKIP and the grants are unchecked.
 3. ssh: a key-only sshd drop-in.
 4. tools: Xcode, and SHA-256-pinned tools; replacing Codex, its code-mode host or the broker client marks the jobs for a restart in step 7.
 5. secrets: the agent token is created if missing, and Keychain reads work in the GUI session.
@@ -47,7 +47,7 @@ connectors: []
 ## Troubleshooting
 | Symptom | Cause | What the script checks |
 |---|---|---|
-| Keychain locked after a restart, jobs exit 51 | Automatic login off (step 1 checks), or the login keychain password differs from the account password (fix by hand) | Step 1 |
+| Keychain locked after a restart, jobs exit 51 | Automatic login off (step 1 checks), or the login keychain password differs from the account password (fix by hand) | Step 1 checks automatic login only, not the keychain password |
 | An "allow access?" prompt with nobody there | Keychain items made over SSH | Step 5 makes new items in the GUI session; delete an existing one and recreate it with `secret-set` |
 | Codex answers nothing | `codex-code-mode-host` missing or mismatched | Step 4 installs both by sha256 |
 | Codex has no broker tools | The app-server started without the MCP config | Step 7's app-server wrapper passes it |
