@@ -66,7 +66,7 @@ assert '^PERSON 2 grants: .*Accessibility and Screen Recording.*Example Tools.ap
 printf '%s\n' 'PASS config rejects malformed and unknown keys and preserves literal shell syntax'
 
 cp "$temp/initial.conf" "$MAC_SETUP_CONF"
-touch "$STUB_STATE/gui" "$STUB_STATE/xcode"
+touch "$STUB_STATE/gui" "$STUB_STATE/xcode" "$STUB_STATE/slow-bootout"
 printf '%s\n' example-build > "$STUB_STATE/tart-images"
 printf '%s\n' 'Example instructions.' > "$temp/instructions"
 mkdir -p "$HOME/.ssh"
@@ -201,6 +201,7 @@ done
 printf '%s\n' 'PASS both wrappers reject a non-Aqua session before reading Keychain'
 
 launchctl bootout "gui/$(id -u)/com.example.test.connection"
+while launchctl print "gui/$(id -u)/com.example.test.connection" >/dev/null 2>&1; do :; done
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.example.test.connection.plist"
 for ((i=0; i<30; i++)); do
     if output=$("$setup" check 10); then break; fi

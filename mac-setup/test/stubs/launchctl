@@ -24,11 +24,28 @@ if "/" in target[4:]:
 else:
     job = None
 
+# Like launchd, bootout returns before the job is gone: it stays listed for two more
+# print calls, and a bootstrap of the same label meanwhile fails with error 5.
+leaving = job.with_name(job.name + ".leaving") if job is not None else None
 if command == "print":
+    if leaving is not None and leaving.exists():
+        left = int(leaving.read_text()) - 1
+        if left <= 0:
+            leaving.unlink()
+        else:
+            leaving.write_text(str(left))
+        print("state = stopping")
+        sys.exit(0)
     if job is None or job.exists():
         print("state = running")
         sys.exit(0)
     sys.exit(1)
+if command == "kickstart":
+    label = rest[0].split("/", 2)[2] if rest and rest[0].startswith("gui/") else label
+    job = state / ("job." + label)
+    if not job.exists():
+        sys.exit(113)
+    sys.exit(0)
 if command == "bootstrap":
     with open(rest[0], "rb") as source:
         config = plistlib.load(source)
@@ -36,6 +53,9 @@ if command == "bootstrap":
     job = state / ("job." + label)
     if job.exists():
         sys.exit(1)
+    if job.with_name(job.name + ".leaving").exists():
+        print("Bootstrap failed: 5: Input/output error", file=sys.stderr)
+        sys.exit(5)
     if ".keychain." in label or label.endswith(".connection"):
         proc = subprocess.Popen(config["ProgramArguments"], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -57,5 +77,7 @@ if command == "bootout" and job is not None and job.exists():
         except ProcessLookupError:
             pass
     job.unlink()
+    if (state / "slow-bootout").exists():
+        job.with_name(job.name + ".leaving").write_text("2")
     sys.exit(0)
 sys.exit(1)

@@ -30,17 +30,23 @@ install_job() (
             plutil -lint "$temp" >/dev/null || return 1
         if launchctl print "$gui_domain/$label" >/dev/null 2>&1; then
             launchctl bootout "$gui_domain/$label" || return 1
+            # bootout returns before launchd has removed the job; a bootstrap before then fails (error 5).
+            wait_ready job_unloaded "$label" || return 1
         fi
         mv -f "$temp" "$file" || return 1
     elif [[ $restart == 1 ]] && launchctl print "$gui_domain/$label" >/dev/null 2>&1; then
-        launchctl bootout "$gui_domain/$label" || return 1
+        # Same plist: restart in place, with no unload/load race.
+        launchctl kickstart -k "$gui_domain/$label"
+        return
     fi
     if launchctl print "$gui_domain/$label" >/dev/null 2>&1; then
         job_running "$name" || launchctl kickstart -k "$gui_domain/$label"
     else
-        launchctl bootstrap "$gui_domain" "$file"
+        wait_ready launchctl bootstrap "$gui_domain" "$file"
     fi
 )
+
+job_unloaded() { ! launchctl print "$gui_domain/$1" >/dev/null 2>&1; }
 
 job_pin_tag() {
     local sum
@@ -115,6 +121,7 @@ apply_jobs() (
         # Retain the failed session's log and reopen it under the fresh job.
         if launchctl print "$gui_domain/$LABEL_PREFIX.agent" >/dev/null 2>&1; then
             launchctl bootout "$gui_domain/$LABEL_PREFIX.agent" || return 1
+            wait_ready job_unloaded "$LABEL_PREFIX.agent" || return 1
         fi
         local old_log
         old_log=$(mktemp "$AGENT_HOME/logs/agent.previous.XXXXXX") &&
