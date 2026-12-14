@@ -1,6 +1,6 @@
 ---
 title: Cards and approvals
-description: Every wait on a person is a card; every approval is a signed ledger line that a worker spends once.
+description: Every wait on a person is a card; every approval is a ledger line that a worker checks before it acts.
 ---
 
 A worker that needs a decision posts a card and waits. No open card means nothing waits on anyone.
@@ -22,11 +22,11 @@ frontdesk-service cards    # what is waiting on people
 
 ## The ledger
 
-Each approval is one line: who approved (as the gate verified them), their exact words, what it covers, and the card it answers. Acting on it adds a `used` line, so the same approval can't be spent twice.
+Each approval is one line: who approved (as the gate verified them), their exact words, what it covers, and the card it answers, if any. A Front desk can also record an approval a person gave it directly. Acting on a one-time approval adds a `used` line, so it can't be spent twice. A standing approval covers a kind of step under its listed conditions: it is checked with `ledger match` and never spent. Only an approval from a passkey card carries the gate's signature.
 
 ```sh
 frontdesk-service ledger match --scope '<json>'   # is there an approval for this?
-frontdesk-service ledger use <id> <by>            # spend it, once
+frontdesk-service ledger use <id> <by>            # spend a one-time approval
 ```
 
 ## What never counts

@@ -20,7 +20,9 @@ A job clones one base macOS image with [Tart](https://tart.run), runs, returns i
 
 ## Passkey first
 
-The Mac's agent reads a gates file (`AGENT_GATES` in the config). Steps it lists, such as money, deletes or one-way production steps, run only with an approval the gate signed after a person's passkey tap. Everything else runs on its own.
+Set `AGENT_APPROVER`, `AGENT_APPROVAL_FROM` and `AGENT_GATES` in the Mac's config, and the steps the gates file lists, such as money, deletes or one-way production steps, run only with an approval the gate signed after a person's passkey tap. Everything else runs on its own.
+
+These settings are off in the example config. Until you set them, the Mac runs every step it is asked to, so set them before you give it signing keys or production access.
 
 ## Set up a Mac
 

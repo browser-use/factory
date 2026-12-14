@@ -28,14 +28,16 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: docs/package-lock.json
-      - name: Pages match the code they describe
-        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'docs-checked')
+      - name: Every page has a diagram, and changes with the code it describes
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: node check.mjs $(git diff --name-only "$BASE"...HEAD)
-      - name: Every page has a diagram
-        if: github.event_name != 'pull_request'
-        run: node check.mjs
+          SKIP_COVERS: ${{ contains(github.event.pull_request.labels.*.name, 'docs-checked') }}
+        run: |
+          if [ -n "$BASE" ] && [ "$SKIP_COVERS" != true ]; then
+            node check.mjs $(git diff --name-only "$BASE"...HEAD)
+          else
+            node check.mjs
+          fi
       - name: Diagrams match docs/diagrams.py and the README diagram
         run: python3 diagrams.py && git diff --exit-code pages/diagrams
       - run: npm ci --no-audit --no-fund
