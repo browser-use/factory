@@ -17,7 +17,10 @@ Full steps: [install guide](skills/factory/references/install.md).
 
 ## How it works
 
-![People use the web app; the gate signs them in; Front desk hands briefs to Claude Code and Codex on agent VMs, which open, review and merge pull requests on GitHub](docs/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <img alt="People use the web app; the gate signs them in; Front desk hands briefs to Claude Code and Codex on agent VMs, which open, review and merge pull requests on GitHub" src="docs/architecture-light.svg" width="100%">
+</picture>
 
 ## How it compares
 
