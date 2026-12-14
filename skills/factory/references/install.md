@@ -111,4 +111,4 @@ mkdir -p .claude && ln -sfn ../skills .claude/skills
 claude --bg -n "Front desk" "Run Front desk: follow skills/front-desk/SKILL.md and config/AGENTS.md."
 ```
 
-Restart `frontdesk-service serve` after the links exist, so it sees the workers' settings. Talk to Front desk with `claude agents`. Known limit in this version: chat messages sent from the web app wait in Front desk's queue, because the channel that delivers them to the session isn't in the repository yet. Cards work both ways. The [agent guide](../SKILL.md) lists the commands agents use.
+Restart `frontdesk-service serve` from a shell where `~/.local/bin` is on `PATH`, after the links exist, so it and its workers find everything. Talk to Front desk with `claude agents`. Known limit in this version: chat messages sent from the web app wait in Front desk's queue, because the channel that delivers them to the session isn't in the repository yet. Cards work both ways. The [agent guide](../SKILL.md) lists the commands agents use.

@@ -26,7 +26,7 @@ Full steps: [install guide](skills/factory/references/install.md).
 | Works with | Claude Code and Codex | Devin's own agent | Codex | Claude Code |
 | Where agents run | Your own Linux VMs | Devin's cloud machines; dedicated VPC or your infrastructure on Enterprise | A cloud VM per task | Your machine (`claude --bg`), or Anthropic's cloud with `--cloud` |
 | How people approve | Cards in a web app, signed in with Google and a passkey | Devin web app, Slack buttons for some requests, GitHub reviews | Review the diff, then open a pull request | Answer permission prompts in agent view |
-| Learns skills nightly | Yes, once workers run: on nights with new agent memory, a task proposes skill edits as a pull request for review | Daily memory consolidation ("Dreaming") | Opt-in local memories; AGENTS.md you write | Auto memory per project; CLAUDE.md you write |
+| Learns skills nightly | Yes, once workers run: a nightly task can turn agent memory and notes into skill edits, proposed as a pull request for review | Daily memory consolidation ("Dreaming") | Opt-in local memories; AGENTS.md you write | Auto memory per project; CLAUDE.md you write |
 | Open source | Yes, MIT | No | CLI yes (Apache-2.0), cloud service no | No |
 
 Compared on 14 Dec 2026 against each product's public docs.
