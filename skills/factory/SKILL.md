@@ -1,6 +1,8 @@
 ---
 name: factory
 description: Set up and work with factory, the Front desk service, Gate and web app that run a team of Claude Code and Codex agents. Use when installing factory, checking it runs, or filing tasks and cards with frontdesk-service.
+model: inherit
+connectors: []
 ---
 
 # factory
