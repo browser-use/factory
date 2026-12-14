@@ -83,7 +83,7 @@ Run the same three commands as the smoke test, with your own values in place of 
 | `FRONTDESK_ADMIN_LOGIN`, `FRONTDESK_STAFF_DOMAIN` | That email's local part (`alice`) and domain (`example.com`) |
 | `GATE_ORIGIN`, `FRONTDESK_PUBLIC_ORIGIN`, `FACTORY_PUBLIC_ORIGIN` | The HTTPS origin people open, for example `https://factory.example.com` |
 | `GATE_RP_BASE_DOMAIN` | The origin's host name or a parent domain of it (`factory.example.com`); the origin must be at or below it |
-| `GATE_APPROVER_EMAIL`, `GATE_APPROVER_LOGIN` | Your admin email and its local part; without them the Gate refuses passkey-card approvals |
+| `GATE_APPROVER_EMAIL`, `GATE_APPROVER_LOGIN` | Your admin email and its local part (letters, digits, `.`, `_` and `-` only, so no `+`); without them the Gate refuses passkey-card approvals |
 | `GATE_PASSKEY_DEADLINE` | Until when people can add their first passkey without an admin, within 10 minutes of signing in from the same address |
 
 Register `<origin>/api/gate/callback/google` as an authorized redirect URI on the Google client. You need a host name with a certificate and a reverse proxy that forwards it to `WEB_PORT` (for example Caddy's `reverse_proxy 127.0.0.1:3000`); keep the Gate and Front desk on `127.0.0.1`.
