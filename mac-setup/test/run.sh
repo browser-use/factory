@@ -129,6 +129,33 @@ assert '^FAIL 3 ssh:' "$output"
 rm "$STUB_STATE/ssh/override"
 printf '%s\n' 'PASS ineffective sshd configuration is rolled back'
 
+for auth in password keyboard; do
+    touch "$STUB_STATE/ssh/match-$auth"
+    printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' > "$STUB_STATE/ssh/00-key-only.conf"
+    if output=$("$setup" check 3); then fail "sshd Match $auth override passed check"; fi
+    assert '^FAIL 3 ssh:' "$output"
+    rm "$STUB_STATE/ssh/00-key-only.conf"
+    if output=$("$setup" run 3); then fail "sshd Match $auth override passed run"; fi
+    assert '^FAIL 3 ssh:' "$output"
+    [[ ! -e $STUB_STATE/ssh/00-key-only.conf ]] || fail 'sshd Match override did not trigger rollback'
+    rm "$STUB_STATE/ssh/match-$auth"
+done
+printf '%s\n' 'PASS SSH check and rollback cover login-user Match overrides for both authentication methods'
+
+image_builder=$repo/build-image.sh
+printf -v digest '%064d' 0
+base=ghcr.io/cirruslabs/macos-test-base@sha256:$digest
+for source_vm in mj-job mac-build-other example-build example-build-new example-build-prev; do
+    if output=$("$image_builder" "$base" "$source_vm"); then fail "accepted reserved source VM $source_vm"; fi
+    assert '^STOP: the Xcode source must be separate from job VMs and build images$' "$output"
+done
+cp "$MAC_SETUP_CONF" "$temp/default-prefix.conf"
+printf '%s\n' 'JOB_VM_PREFIX=custom-job-' >> "$MAC_SETUP_CONF"
+if output=$("$image_builder" "$base" custom-job-source); then fail 'accepted configured job VM prefix'; fi
+assert '^STOP: the Xcode source must be separate from job VMs and build images$' "$output"
+cp "$temp/default-prefix.conf" "$MAC_SETUP_CONF"
+printf '%s\n' 'PASS image builder rejects default and configured job prefixes and build image names'
+
 # Step 7 needs its instructions file before step 12. Use separate files to
 # exercise the rules installation during the full run.
 printf '%s\n' 'Bootstrap instructions.' > "$HOME/instructions.txt"
@@ -140,6 +167,14 @@ output=$("$setup" run </dev/null) || fail "$output"
 assert '^0 changed$' "$output"
 printf '%s\n' 'PASS second run reports 0 changed without reading an enrolment token'
 
+ln -s "$repo/test/stubs/launchctl" "$HOME/.local/bin/launchctl"
+for wrapper in agent-codex codex-app-server; do
+    if output=$(STUB_GUI_JOB=0 "$HOME/.local/bin/$wrapper" 2>&1); then fail "$wrapper ran outside Aqua"; fi
+    assert '^agent-env: requires the logged-in macOS GUI session \(Aqua\) to read the login Keychain\.$' "$output"
+    [[ $(tail -n 1 "$STUB_STATE/argv") == 'launchctl managername' ]] || fail "$wrapper did not check its session"
+done
+printf '%s\n' 'PASS both wrappers reject a non-Aqua session before reading Keychain'
+
 launchctl bootout "gui/$(id -u)/com.example.test.connection"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.example.test.connection.plist"
 for ((i=0; i<30; i++)); do
@@ -147,12 +182,18 @@ for ((i=0; i<30; i++)); do
     sleep 0.1
 done
 assert '^PASS 10 file-drop:' "$output"
-[[ $(stat -c '%a' "$HOME/.local/state/execonnect-run") == 700 ]] || fail 'runtime directory was not secured after restart'
+runtime=$HOME/.local/state/execonnect-run
+[[ -S $runtime/ctl/control.sock && $(stat -c '%a' "$runtime/ctl") == 770 ]] || fail 'missing nested socket or execonnect chmod'
+[[ -O $runtime && $(stat -c '%a' "$runtime") == 700 ]] || fail 'private parent changed on restart'
+chmod 750 "$runtime"
+if output=$("$setup" check 10); then fail 'insecure runtime directory accepted'; fi
+assert '^FAIL 10 file-drop: .*execonnect-run directories must be mode 0700' "$output"
+chmod 700 "$runtime"
 chmod 644 "$HOME/.local/state/execonnect/state.json"
 if output=$("$setup" check 10); then fail 'insecure connection state accepted'; fi
 assert '^FAIL 10 file-drop: .*mode 0600' "$output"
 chmod 600 "$HOME/.local/state/execonnect/state.json"
-printf '%s\n' 'PASS connection restart secures its socket and check rejects loose state permissions'
+printf '%s\n' 'PASS connection starts and restarts under a private socket parent and check rejects loose runtime and state permissions'
 
 "$setup" reboot-test --yes >/dev/null
 [[ -f $STUB_STATE/shutdown && -s $HOME/.config/factory-mac/pre-reboot.txt ]] || fail 'reboot summary or shutdown missing'

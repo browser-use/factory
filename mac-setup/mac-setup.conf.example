@@ -19,6 +19,10 @@ AGENT_INSTRUCTIONS=~/.config/factory-mac/instructions.txt
 BROKER_URL=https://broker.example.com
 # Use a path that requires the agent bearer token.
 BROKER_CHECK_PATH=/v1/events?after=0
+# As designed by crosstalk, the agent and app-server receive the broker token
+# and optional proxy header from Keychain through their same-user process
+# environment, never through argv or files. Codex excludes CROSSTALK_*
+# from the environment it passes to shell tools.
 AGENT_TOKEN_ITEM=example-agent-token
 # Set a header item with setup.sh secret-set before running step 5.
 # BROKER_HEADER_NAME=X-Proxy-Authorization
@@ -57,6 +61,10 @@ TART=0
 # TART_SRC=/path/to/tart.tar.gz
 # TART_SHA256=
 
+# With FILE_DROP=1, execonnect keeps its connection key in its own state
+# directory (directory mode 0700, file mode 0600). The key only lets the
+# exe.dev proxy deliver to this Mac's one published endpoint.
+# Leave FILE_DROP=0 if that is unacceptable.
 FILE_DROP=0
 # Build file-drop with Go 1.25 or newer. Use a dedicated data directory.
 # FILE_DROP_SRC=/path/to/file-drop
@@ -73,6 +81,7 @@ BUILD_IMAGE=0
 # BUILD_IMAGE_NAME=build-base
 # BUILD_TART_HOME=~/.tart
 # BUILD_SOURCE_TART_HOME=~/.tart
+# JOB_VM_PREFIX=mj-
 
 # Supply the approved file locally. The script never downloads rules.
 # RULES_SRC=/path/to/approved-rules

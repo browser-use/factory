@@ -69,3 +69,49 @@ func TestFileDrop(t *testing.T) {
 		t.Fatalf("escaped the root: %d %q", response.Code, response.Body)
 	}
 }
+
+func TestFileDropRejectsSymlinksInsideRoot(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	for _, subdir := range []string{"builds", "private"} {
+		if err := root.Mkdir(subdir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const secret = "private/secret"
+	if err := root.WriteFile(secret, []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Symlink("../private", "builds/link"); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Symlink("../private/secret", "builds/leaf"); err != nil {
+		t.Fatal(err)
+	}
+
+	server := (spool{root: root, prefixes: []string{"builds"}}).routes()
+	for _, key := range []string{"builds/link/secret", "builds/link/absent", "builds/leaf"} {
+		for _, test := range []struct {
+			method string
+			status int
+		}{
+			{http.MethodGet, http.StatusNotFound},
+			{http.MethodHead, http.StatusNotFound},
+			{http.MethodPut, http.StatusBadRequest},
+			{http.MethodDelete, http.StatusNotFound},
+		} {
+			response := httptest.NewRecorder()
+			server.ServeHTTP(response, httptest.NewRequest(test.method, "/files/"+key, strings.NewReader("replacement")))
+			if response.Code != test.status {
+				t.Errorf("%s %s: got %d, want %d", test.method, key, response.Code, test.status)
+			}
+		}
+	}
+	if data, err := root.ReadFile(secret); err != nil || string(data) != "private" {
+		t.Fatalf("private file changed: %q, %v", data, err)
+	}
+}

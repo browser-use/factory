@@ -31,8 +31,9 @@ for name in "$image" "$xsrc"; do
 done
 new=$image-new
 prev=$image-prev
-if [[ $xsrc == "$image" || $xsrc == "$new" || $xsrc == "$prev" ]]; then
-    echo 'STOP: the Xcode source and destination images must have different names'
+if [[ $xsrc == "${JOB_VM_PREFIX:-mj-}"* || $xsrc == mac-build-* ||
+    $xsrc == "$image" || $xsrc == "$new" || $xsrc == "$prev" ]]; then
+    echo 'STOP: the Xcode source must be separate from job VMs and build images'
     exit 1
 fi
 log=$AGENT_HOME/logs/build-image.log

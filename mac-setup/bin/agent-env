@@ -5,6 +5,11 @@ umask 077
 PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
 
+if [[ $(launchctl managername 2>/dev/null) != Aqua ]]; then
+    printf '%s\n' 'agent-env: requires the logged-in macOS GUI session (Aqua) to read the login Keychain.' >&2
+    return 1
+fi
+
 BROKER_URL='' AGENT_TOKEN_ITEM='' BROKER_HEADER_NAME='' BROKER_HEADER_PREFIX='' BROKER_HEADER_ITEM='' AGENT_HOME=''
 agent_env=$HOME/.config/factory-mac/agent.env
 if [[ ! -r $agent_env ]]; then

@@ -60,7 +60,30 @@ func (s spool) key(w http.ResponseWriter, r *http.Request) (string, bool) {
 		http.Error(w, "bad key", http.StatusBadRequest)
 		return "", false
 	}
+	if s.hasSymlink(k) {
+		if r.Method == http.MethodPut {
+			http.Error(w, "bad key", http.StatusBadRequest)
+		} else {
+			http.Error(w, "not found", http.StatusNotFound)
+		}
+		return "", false
+	}
 	return k, true
+}
+
+func (s spool) hasSymlink(key string) bool {
+	prefix := ""
+	for _, part := range strings.Split(key, "/") {
+		prefix = path.Join(prefix, part)
+		info, err := s.root.Lstat(prefix)
+		if err != nil {
+			return false
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (s spool) get(w http.ResponseWriter, r *http.Request) {

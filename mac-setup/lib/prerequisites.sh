@@ -27,11 +27,15 @@ check_grants() {
 
 ssh_policy() { printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no'; }
 
-ssh_effective() {
+ssh_no_password() {
     local effective
-    effective=$(sudo -n sshd -T 2>/dev/null) &&
+    effective=$(sudo -n sshd -T "$@" 2>/dev/null) &&
         grep -qx 'passwordauthentication no' <<<"$effective" &&
         grep -qx 'kbdinteractiveauthentication no' <<<"$effective"
+}
+
+ssh_effective() {
+    ssh_no_password && ssh_no_password -C "user=$login_user,host=localhost,addr=127.0.0.1"
 }
 
 check_ssh() {
@@ -45,7 +49,7 @@ check_ssh() {
     if [[ $SSH_KEY_ONLY == 0 ]]; then detail="SSH_KEY_ONLY=0. $hardware."; return 3; fi
     detail="Refusing to change SSH without a nonempty $HOME/.ssh/authorized_keys. $hardware."
     [[ -s $HOME/.ssh/authorized_keys ]] || return 1
-    detail="SSH key-only policy is missing or ineffective. Run sudo -v, then setup.sh run 3. Check Include order and any earlier vendor settings. $hardware."
+    detail="SSH key-only policy is missing or ineffective. Run sudo -v, then setup.sh run 3. Check Include order, vendor settings, and Match blocks for $login_user. $hardware."
     installed=$(sudo -n cat "$ssh_dropin" 2>/dev/null) && desired=$(ssh_policy) &&
         [[ $installed == "$desired" ]] && ssh_effective || return 1
     detail="Password and keyboard-interactive authentication disabled. $hardware."

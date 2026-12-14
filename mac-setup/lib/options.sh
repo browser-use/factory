@@ -145,7 +145,8 @@ file_drop_configured() {
 
 connection_private() {
     local wrong
-    private_dir "$CONNECTION_STATE" && private_dir "${CONNECTION_SOCKET%/*}" || return 1
+    private_dir "$CONNECTION_STATE" && private_dir "$CONNECTION_RUN" &&
+        [[ -O $CONNECTION_RUN && ! -L ${CONNECTION_SOCKET%/*} ]] || return 1
     wrong=$(find "$CONNECTION_STATE" ! \( -type d -perm 0700 -o -type f -perm 0600 \) -print) &&
         [[ -z $wrong ]]
 }
@@ -155,13 +156,7 @@ connection_status() {
 }
 
 connection_ready() {
-    job_running connection && [[ -S $CONNECTION_SOCKET ]] &&
-        private_dir "${CONNECTION_SOCKET%/*}" && connection_status >/dev/null
-}
-
-connection_wrapper_matches() {
-    [[ -x $BIN_DIR/execonnect-serve ]] &&
-        cmp -s "$setup_dir/lib/execonnect-serve" "$BIN_DIR/execonnect-serve"
+    job_running connection && [[ -S $CONNECTION_SOCKET ]] && connection_status >/dev/null
 }
 
 file_drop_ready() {
@@ -175,8 +170,8 @@ check_file_drop() {
     file_drop_configured || return 1
     local status
     detail='Install pinned file-drop and execonnect binaries. Set FILE_DROP_SRC, FILE_DROP_SHA256, EXECONNECT_SRC, and EXECONNECT_SHA256.'
-    tool_matches file-drop FILE_DROP && tool_matches execonnect EXECONNECT && connection_wrapper_matches || return 1
-    detail='The execonnect state and socket directories must be mode 0700 and state files mode 0600.'
+    tool_matches file-drop FILE_DROP && tool_matches execonnect EXECONNECT || return 1
+    detail='The execonnect state and execonnect-run directories must be mode 0700, execonnect-run must be owned by the login user, and state files must be mode 0600.'
     connection_private || return 1
     detail='The file-drop and connection jobs must be running and the local /health endpoint must return ok.'
     plist_matches file-drop && plist_matches connection && file_drop_ready || return 1
@@ -194,19 +189,17 @@ apply_file_drop() (
         case $prefix in FILE_DROP) name=file-drop ;; EXECONNECT) name=execonnect ;; esac
         if ! tool_matches "$name" "$prefix"; then stage_tool "$name" "$prefix" "$stage" || return 1; fi
     done
+    # execonnect can chmod ctl to 0770. The private parent protects the socket from startup.
     mkdir -p "$BIN_DIR" "$FILE_DROP_DIR" &&
-        make_private_dir "$AGENT_HOME/logs" && make_private_dir "$CONNECTION_STATE" && make_private_dir "${CONNECTION_SOCKET%/*}" &&
-        connection_private || return 1
+        make_private_dir "$AGENT_HOME/logs" && make_private_dir "$CONNECTION_STATE" &&
+        make_private_dir "$CONNECTION_RUN" && connection_private &&
+        mkdir -p "${CONNECTION_SOCKET%/*}" || return 1
     if [[ -f $stage/file-drop ]]; then
         atomic_copy "$stage/file-drop" "$BIN_DIR/file-drop" 755 || return 1
         drop_restart=1
     fi
     if [[ -f $stage/execonnect ]]; then
         atomic_copy "$stage/execonnect" "$BIN_DIR/execonnect" 755 || return 1
-        enroll_restart=1
-    fi
-    if ! connection_wrapper_matches; then
-        atomic_copy "$setup_dir/lib/execonnect-serve" "$BIN_DIR/execonnect-serve" 755 || return 1
         enroll_restart=1
     fi
     install_job file-drop "$drop_restart" && install_job connection "$enroll_restart" &&

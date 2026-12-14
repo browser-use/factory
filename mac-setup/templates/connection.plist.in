@@ -6,10 +6,12 @@
     <string>@LABEL_PREFIX@.connection</string>
     <key>ProgramArguments</key>
     <array>
-        <string>@BIN_DIR@/execonnect-serve</string>
         <string>@BIN_DIR@/execonnect</string>
+        <string>--state-dir</string>
         <string>@CONNECTION_STATE@</string>
+        <string>--socket</string>
         <string>@CONNECTION_SOCKET@</string>
+        <string>serve</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

@@ -18,11 +18,16 @@ case $name in
     sshd)
         [[ $1 == -T || $1 == -t ]] || exit 1
         if [[ $1 == -T ]]; then
+            password=yes keyboard=yes
             if [[ -s $STUB_STATE/ssh/00-key-only.conf && ! -e $STUB_STATE/ssh/override ]]; then
-                printf '%s\n' 'passwordauthentication no' 'kbdinteractiveauthentication no'
-            else
-                printf '%s\n' 'passwordauthentication yes' 'kbdinteractiveauthentication yes'
+                password=no keyboard=no
             fi
+            if [[ $# -gt 1 ]]; then
+                [[ $# == 3 && $2 == -C && $3 == "user=$(id -un),host=localhost,addr=127.0.0.1" ]] || exit 1
+                [[ ! -e $STUB_STATE/ssh/match-password ]] || password=yes
+                [[ ! -e $STUB_STATE/ssh/match-keyboard ]] || keyboard=yes
+            fi
+            printf 'passwordauthentication %s\nkbdinteractiveauthentication %s\n' "$password" "$keyboard"
         fi
         ;;
     sudo)
@@ -69,7 +74,11 @@ case $name in
         [[ $1 == --state-dir && $3 == --socket ]]
         case $5 in
             serve)
-                chmod 770 "${4%/*}"
+                ctl=${4%/*}
+                runtime=${ctl%/*}
+                [[ $4 == "$HOME/.local/state/execonnect-run/ctl/control.sock" &&
+                    -O $runtime && $(stat -c '%a' "$runtime") == 700 ]]
+                chmod 770 "$ctl"
                 exec /usr/bin/python3 - "$4" <<'PYTHON'
 import socket
 import sys

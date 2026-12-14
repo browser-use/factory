@@ -12,6 +12,9 @@ state = Path(os.environ["STUB_STATE"])
 with (state / "argv").open("a") as log:
     print("launchctl", *sys.argv[1:], file=log)
 args = sys.argv[1:]
+if args == ["managername"]:
+    print("Aqua" if os.environ.get("STUB_GUI_JOB") == "1" else "Background")
+    sys.exit(0)
 if not (state / "gui").exists():
     sys.exit(1)
 command, target, *rest = args
