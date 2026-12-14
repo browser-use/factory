@@ -33,11 +33,11 @@ connectors: []
 8. guard: the optional Codex PreToolUse hook, installed and trusted.
 9. ui-harness: the optional ui-harness MCP tools.
 10. file-drop: the optional file drop and its exe.dev External Connection; the first run takes the one-time enrolment token on stdin, then publish the loopback endpoint and attach it to the VM in exe.dev as `setup.sh help` shows.
-11. build-image: a Tart build image (see `build-image.sh`).
+11. build-image: checks that the configured Tart image exists; with `BUILD_IMAGE=1`, build it first with `build-image.sh`.
 12. rules: a locally supplied, approved rules file.
 
 ## Rules it enforces
-- Keychain items are made and read only inside the GUI session, through stdin or a private FIFO into a one-shot LaunchAgent, never in arguments or output. The agent and app-server get their secrets in their process environment, and execonnect keeps its key in its private state folder.
+- Keychain items are made and read only inside the GUI session: a write takes its value on stdin or through a private FIFO into a one-shot LaunchAgent, never in arguments or output. The agent and app-server get their secrets in their process environment, and execonnect keeps its key in its private state folder.
 - The config is parsed, never sourced. Downloads are pinned by sha256.
 - `AGENT_HOME` and `FILE_DROP_DIR` must be dedicated directories (the script refuses `/` and `$HOME` themselves). A plain-HTTP broker URL is allowed only on loopback.
 - It never touches the firewall.
@@ -48,7 +48,7 @@ connectors: []
 | Symptom | Cause | What the script checks |
 |---|---|---|
 | Keychain locked after a restart, jobs exit 51 | Automatic login off (step 1 checks), or the login keychain password differs from the account password (fix by hand) | Step 1 |
-| An "allow access?" prompt with nobody there | Keychain items made over SSH | Step 5 makes and reads them in the GUI session |
+| An "allow access?" prompt with nobody there | Keychain items made over SSH | Step 5 makes new items in the GUI session; delete an existing one and recreate it with `secret-set` |
 | Codex answers nothing | `codex-code-mode-host` missing or mismatched | Step 4 installs both by sha256 |
 | Codex has no broker tools | The app-server started without the MCP config | Step 7's app-server wrapper passes it |
 | Old secret names in wrappers | Names hard-coded | Names come only from the config |
