@@ -10,7 +10,7 @@ const problems = [];
 
 for (const page of pages) {
   const text = readFileSync(new URL(`pages/${page}`, dir), "utf8");
-  const diagrams = [...text.matchAll(/!\[[^\]]+\]\(\.\/diagrams\/([\w-]+\.svg)\)/g)].map((m) => m[1]);
+  const diagrams = [...text.matchAll(/!\[[^\]]+\]\(\.\/diagrams\/([^)\s]+\.svg)\)/g)].map((m) => m[1]);
   if (diagrams.length === 0) problems.push(`docs/pages/${page} has no diagram (![alt](./diagrams/<name>.svg))`);
   for (const d of diagrams) if (!existsSync(new URL(`pages/diagrams/${d}`, dir))) problems.push(`docs/pages/${page} shows diagrams/${d}, which does not exist`);
 }
