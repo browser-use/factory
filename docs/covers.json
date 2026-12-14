@@ -1,0 +1,8 @@
+{
+  "01-front-desk.md": ["jobs/frontdesk-service/plugins/", "jobs/frontdesk-service/factory/", "jobs/frontdesk-service/plugins_core.go"],
+  "02-sessions.md": ["jobs/frontdesk-service/start.go", "jobs/frontdesk-service/sessions.go", "config/AGENTS.md", "skills/front-desk/", "skills/factory-main/", "skills/skills-session/"],
+  "03-cards.md": ["jobs/frontdesk-service/ledger.go", "jobs/frontdesk-service/ask.go", "factory-gate/approval.go"],
+  "04-broker.md": ["jobs/frontdesk-service/plugins/crosstalk/"],
+  "05-mac-minis.md": ["mac-setup/", "skills/mac-setup/"],
+  "06-shipping.md": ["skills/front-desk/", "skills/bug-fix/", "skills/ship-pr/", "skills/shipping-policy/"]
+}
