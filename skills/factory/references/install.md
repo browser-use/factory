@@ -74,7 +74,7 @@ Before you let agents work: read `SECURITY.md`. Run agents in isolated VMs and n
 
 ## Real sign-in
 
-Run the same three commands as the smoke test, with your own values in place of the examples:
+Run the same three commands as the smoke test, with your own values in place of the examples. Add `GATE_APPROVER_EMAIL` and `GATE_APPROVER_LOGIN` to the Gate's environment as well:
 
 | Setting | Value |
 |---|---|
@@ -106,6 +106,7 @@ Front desk is the agent people talk to; it starts a worker for each task. Worker
 ```sh
 ln -sfn ~/software-factory ~/factory-live
 mkdir -p ~/.local/bin && ln -sfn ~/software-factory/dist/frontdesk-service ~/.local/bin/frontdesk-service
+export PATH="$HOME/.local/bin:$PATH"   # add this line to your shell profile too
 mkdir -p .claude && ln -sfn ../skills .claude/skills
 claude --bg -n "Front desk" "Run Front desk: follow skills/front-desk/SKILL.md and config/AGENTS.md."
 ```
