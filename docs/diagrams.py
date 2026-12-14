@@ -149,7 +149,7 @@ def front_desk():
          label(24, 200, "FRONT DESK CORE", "or_"), card(24, 214, 672, 100),
          t(44, 248, "frontdesk-service", w=600, sz=15, mono=True),
          t(44, 274, "tasks · cards · approvals ledger", "ink", 12.5, mono=True),
-         t(44, 296, "one Go binary · one SQLite file · chats from transcripts", "mut", 12.5, mono=True),
+         t(44, 296, "one Go binary · one SQLite file · desk chat from transcripts", "mut", 12.5, mono=True),
          arrow("M360 320 V350", 360, 356, "d"),
          label(24, 374, "PLUGINS · EACH ONE OPTIONAL", "am"), hatch_area(24, 386, 672, 176)]
     chips = [("github", "pull requests, checks"), ("slack", "posts and reads Slack"), ("crosstalk", "the agent broker"),
