@@ -36,6 +36,8 @@ jobs:
       - name: Every page has a diagram
         if: github.event_name != 'pull_request'
         run: node check.mjs
+      - name: Diagrams match docs/diagrams.py and the README diagram
+        run: python3 diagrams.py && git diff --exit-code pages/diagrams
       - run: npm ci --no-audit --no-fund
       - run: npx blume build
       - run: npx blume validate
