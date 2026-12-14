@@ -220,9 +220,9 @@ def broker():
           t(250, 294, "audit log of every call", "mut", 12, mono=True),
           arrow("M134 134 V230 H218", 224, 230, "r"), arrow("M586 134 V230 H502", 496, 230, "l"),
           arrow("M134 346 V266 H218", 224, 266, "r"), arrow("M586 346 V266 H502", 496, 266, "l"),
-          t(360, 468, "Every machine dials out to the broker: no inbound port for work, nobody logs in to a Mac.", "mut", 12.5, anc="middle")]
+          t(360, 468, "Every machine dials out to the broker: no inbound port or login needed to hand out work.", "mut", 12.5, anc="middle")]
     return svg(720, 484, "Front desk, workers and two Macs each dial out to the agent broker, which carries messages and acks "
-               "and keeps an audit log; nobody logs in to a Mac.", "".join(b))
+               "and keeps an audit log; nobody logs in to a Mac to give it work.", "".join(b))
 
 
 def macs():
