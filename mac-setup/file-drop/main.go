@@ -218,7 +218,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer func() { _ = root.Close() }()
 	s := spool{root: root, prefixes: prefixes}
 	go func() {
 		for {
