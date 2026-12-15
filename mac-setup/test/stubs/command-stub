@@ -27,7 +27,12 @@ case $name in
                 [[ ! -e $STUB_STATE/ssh/match-password ]] || password=yes
                 [[ ! -e $STUB_STATE/ssh/match-keyboard ]] || keyboard=yes
             fi
-            printf 'passwordauthentication %s\nkbdinteractiveauthentication %s\n' "$password" "$keyboard"
+            [[ ! -e $STUB_STATE/ssh/upper-value ]] || password=NO
+            if [[ -e $STUB_STATE/ssh/upper ]]; then # some macOS releases print the names capitalized
+                printf 'PasswordAuthentication %s\nKbdInteractiveAuthentication %s\n' "$password" "$keyboard"
+            else
+                printf 'passwordauthentication %s\nkbdinteractiveauthentication %s\n' "$password" "$keyboard"
+            fi
         fi
         ;;
     sudo)
