@@ -187,6 +187,9 @@ output=$("$setup" run 3) || fail "capitalized sshd -T names failed run: $output"
 assert '^PASS 3 ssh:' "$output"
 output=$("$setup" check 3) || fail "capitalized sshd -T names failed check: $output"
 assert '^PASS 3 ssh:' "$output"
+touch "$STUB_STATE/ssh/upper-value"
+if output=$("$setup" check 3); then fail "capitalized value NO passed check: $output"; fi
+rm "$STUB_STATE/ssh/upper-value"
 rm "$STUB_STATE/ssh/upper" "$STUB_STATE/ssh/00-key-only.conf"
 printf '%s\n' 'PASS SSH check accepts sshd -T names in either case'
 
