@@ -14,7 +14,7 @@ connectors: []
 - `secret-set <item>` stores one line read from stdin in the login Keychain. `handback` prints the agent token's sha256 (of the trimmed token), never the token; enrolling it on the broker is a separate step. `reboot-test` restarts the Mac for the restart check.
 
 ## Order for a new Mac
-1. A person, about 15 minutes, in the provider's screen sharing or web desktop: first login, automatic login on (FileVault off), and the privacy grants (Accessibility, Screen Recording, Full Disk Access if needed) to the Mac tools app only.
+1. A person, about 15 minutes, in the provider's screen sharing or web desktop: first login, automatic login on (FileVault off), and the privacy grants (Accessibility, Screen Recording, Full Disk Access if needed) to the Mac tools app only. On macOS 27 (build 26A425) the Accessibility row is named "Device Control and Data Access"; it sits with Screen & System Audio Recording at the top of Privacy & Security (scroll up past Analytics and Security), and the sidebar's Accessibility pane is unrelated.
 2. Before the script: Xcode installed and initialized, a non-empty `~/.ssh/authorized_keys`, and `sudo -v` if sudo needs a password.
 3. Copy the config and the pinned files. If `BROKER_HEADER_ITEM` is set, store that token with `secret-set` first; then `setup.sh run 1` to `run 5`.
 4. `setup.sh handback` and enrol that sha256 on the broker.
