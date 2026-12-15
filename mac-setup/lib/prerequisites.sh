@@ -31,8 +31,8 @@ ssh_policy() { printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthenti
 ssh_no_password() {
     local effective
     effective=$(sudo -n sshd -T "$@" 2>/dev/null) &&
-        grep -qx 'passwordauthentication no' <<<"$effective" &&
-        grep -qx 'kbdinteractiveauthentication no' <<<"$effective"
+        grep -qix 'passwordauthentication no' <<<"$effective" &&
+        grep -qix 'kbdinteractiveauthentication no' <<<"$effective"
 }
 
 ssh_effective() {

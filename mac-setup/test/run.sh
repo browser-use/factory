@@ -182,6 +182,14 @@ for auth in password keyboard; do
 done
 printf '%s\n' 'PASS SSH check and rollback cover login-user Match overrides for both authentication methods'
 
+touch "$STUB_STATE/ssh/upper"
+output=$("$setup" run 3) || fail "capitalized sshd -T names failed run: $output"
+assert '^PASS 3 ssh:' "$output"
+output=$("$setup" check 3) || fail "capitalized sshd -T names failed check: $output"
+assert '^PASS 3 ssh:' "$output"
+rm "$STUB_STATE/ssh/upper" "$STUB_STATE/ssh/00-key-only.conf"
+printf '%s\n' 'PASS SSH check accepts sshd -T names in either case'
+
 ssh_match_detail="FAIL 3 ssh: sshd has Match blocks; key-only can't be proven for every connection: remove them or set SSH_KEY_ONLY=0 and check by hand"
 printf '%s\n' 'Include ssh-extra/*.conf' > "$STUB_STATE/sshd_config"
 mkdir -p "$STUB_STATE/ssh-extra"
