@@ -14,7 +14,7 @@ connectors: []
 - `secret-set <item>` stores one line read from stdin in the login Keychain. `handback` prints the agent token's sha256 (of the trimmed token), never the token; enrolling it on the broker is a separate step. `reboot-test` restarts the Mac for the restart check.
 
 ## Order for a new Mac
-1. A person, about 15 minutes, in the provider's screen sharing or web desktop: first login, automatic login on (FileVault off), and the privacy grants (Accessibility, Screen Recording, Full Disk Access if needed) to the Mac tools app only. On macOS 27 (build 26A425) the Accessibility row is named "Device Control and Data Access"; it sits with Screen & System Audio Recording at the top of Privacy & Security (scroll up past Analytics and Security), and the sidebar's Accessibility pane is unrelated.
+1. A person, about 15 minutes, in the provider's screen sharing or web desktop: first login, automatic login on (FileVault off), and the privacy grants (Accessibility, Screen Recording, Full Disk Access if needed) to the Mac tools app only: the exact app at `MAC_TOOLS_APP` (bundle id `local.ui-harness.mac-tools`). Remove or ignore any older Mac tools app, such as `local.codex.mac-tools`; granting that one instead is a silent no-op. Before granting, build the app with a stable `CODE_SIGN_IDENTITY`: an ad hoc build pins each grant to its CDHash, and any rebuild drops the grants. On macOS 27 (build 26A425) the Accessibility row is named "Device Control and Data Access"; it sits with Screen & System Audio Recording at the top of Privacy & Security (scroll up past Analytics and Security), and the sidebar's Accessibility pane is unrelated.
 2. Before the script: Xcode installed and initialized, a non-empty `~/.ssh/authorized_keys`, and `sudo -v` if sudo needs a password.
 3. Copy the config and the pinned files. If `BROKER_HEADER_ITEM` is set, store that token with `secret-set` first; then `setup.sh run 1` to `run 5`.
 4. `setup.sh handback` and enrol that sha256 on the broker.
@@ -43,6 +43,14 @@ connectors: []
 - It never touches the firewall.
 - SSH goes key-only only when an authorized key is present and there are no `Match` blocks or `Include`s it can't follow.
 - Put the build home (`BUILD_TART_HOME`, default `~/.tart`) on its own APFS volume, never a folder under `/Volumes`, which is cleared at boot; the script doesn't check this.
+
+## On a real rented Mac
+- sudo with a password: the sudo timestamp is per tty, so `sudo -v` in a separate SSH call doesn't carry. Run the setup in one `ssh -tt` session and answer the prompt there.
+- An exe.dev API key: store only the `token` field of `generate-api-key --json`; the readable output spans several lines and `secret-set` rejects newlines.
+- The GUI login keychain can stay locked after its password is set, even when an SSH unlock works: restart with automatic login on, then check from a GUI LaunchAgent.
+- Proving the grants: a one-shot Aqua LaunchAgent that pipes an MCP initialize and a `tools/call` of `computer_permissions` into `ui-harness mcp` with `BH_COMPUTER_USE_COMMAND` set (not `codex exec`, which has no sign-in there). Proving nothing else holds them: an `AXIsProcessTrusted()` / `CGPreflightScreenCaptureAccess()` probe from SSH and from an Aqua LaunchAgent, all false. TCC.db isn't readable without Full Disk Access; when a grant doesn't stick, `log show --predicate 'subsystem == "com.apple.TCC"'` gives authValue 0 denied, 1 no entry, 2 allowed.
+- The grants stay a person step (about 2 minutes, native input). Remote routes failed: a remote-desktop tool whose first frame can show a temporary password, Screen Sharing (refused until the automatic-login session, and then unable to capture without its own Screen Recording grant), and the admin unlock sheet, whose secure input blocks injected keys and pastes.
+- If Screen Sharing is turned on for anything, first load a pf anchor that passes lo0 and blocks ports 5900–5902 everywhere else: it listens on the LAN, so a closed public port proves nothing.
 
 ## Troubleshooting
 | Symptom | Cause | What the script checks |
