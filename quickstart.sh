@@ -284,9 +284,10 @@ cmd_signin() {
     # earlier versions kept them in a log on disk
     rm -rf "$HOME/.local/state/factory-signin"
     case $tool in
-    claude) login='claude auth login --claudeai' ;;
-    codex) login='codex login --device-auth' ;;
-    gh) login='gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git' ;;
+    claude) login='claude auth login --claudeai' ready='https://' ;;
+    # codex prints its code after the link, gh before it
+    codex) login='codex login --device-auth' ready='[A-Z0-9]{4}-[A-Z0-9]{4,}' ;;
+    gh) login='gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git' ready='https://' ;;
     *) fail "usage: $qs signin claude|codex|gh" ;;
     esac
     unit=factory-signin-$tool
@@ -314,8 +315,8 @@ cmd_signin() {
     }
     # without linger the user's services, this one included, stop when the ssh session ends
     [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || fail "first run: sudo loginctl enable-linger $(id -un)"
-    [ "$(stat -f -c %T "${dir%/*}" 2>/dev/null)" = tmpfs ] || fail "${dir%/*} is not a tmpfs runtime dir; sign in over ssh so systemd creates it"
     mkdir -p "$dir" && chmod 700 "$dir"
+    { [ ! -L "$dir" ] && [ "$(stat -f -c %T "$dir")" = tmpfs ]; } || fail "$dir is not on tmpfs; sign in over ssh so systemd creates /run/user/$(id -u)"
     systemctl --user stop "$unit" 2>/dev/null || true
     systemctl --user reset-failed "$unit" 2>/dev/null || true
     rm -f "$dir/$tool.in" "$log"
@@ -331,15 +332,13 @@ cmd_signin() {
         --setenv=PATH="$PATH" --setenv=HOME="$HOME" --setenv=NO_COLOR=1 \
         sh -c 'exec <>"$1" >>"$2" 2>&1; eval "$3"' sh "$input" "$log" "$login"
     i=0
-    until grep -q 'https://' "$log" || [ "$i" -ge 30 ]; do sleep 1 && i=$((i + 1)); done
-    grep -q 'https://' "$log" || {
+    until grep -Eq "$ready" "$log" || [ "$i" -ge 30 ]; do sleep 1 && i=$((i + 1)); done
+    grep -Eq "$ready" "$log" || {
         cat "$log" >&2
         rm -f "$log"
-        fail "$tool printed no sign-in link"
+        fail "$tool printed no sign-in link or code"
     }
-    # the code can follow the link: wait until the output stops growing
-    n=-1 i=0
-    while [ "$(wc -c <"$log")" != "$n" ] && [ "$i" -lt 10 ]; do n=$(wc -c <"$log") && sleep 2 && i=$((i + 1)); done
+    sleep 1
     sed -e 's/\x1b\[[0-9;]*m//g' -e '/^[[:space:]]*$/d' -e '/Paste code here/d' "$log"
     # shown once, then gone; the sign-in keeps writing to the unlinked file until it exits
     rm -f "$log"
