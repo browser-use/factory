@@ -1,10 +1,10 @@
 name: Factory UI
 on:
   pull_request:
-    paths: ['factory-ui/**', '.github/workflows/factory-ui.yml']
+    paths: ['factory-ui/**', 'jobs/frontdesk-channel/**', '.github/workflows/factory-ui.yml']
   push:
     branches: [main]
-    paths: ['factory-ui/**', '.github/workflows/factory-ui.yml']
+    paths: ['factory-ui/**', 'jobs/frontdesk-channel/**', '.github/workflows/factory-ui.yml']
   merge_group:
 permissions:
   contents: read
@@ -19,17 +19,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: factory-ui/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      # Build and start the server bundle to check it draws the link-preview picture and stops on SIGTERM.
+      - run: npm run build
+      - run: |
+          PORT=4311 node .output/server/index.mjs & pid=$!
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --output /dev/null http://localhost:4311/auth/og
+          kill -TERM "$pid"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || exit 0; sleep 1; done
+          echo 'the web app was still running 10 s after SIGTERM' >&2; exit 1
+  frontdesk-channel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('factory-ui/bun.lock') }}
-      - run: bun install --frozen-lockfile
-      - run: bunx tsc --noEmit
-      # Build and start the server bundle to check it draws the link-preview picture.
-      - run: bun run build
-      - run: |
-          PORT=4311 node .output/server/index.mjs &
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --output /dev/null http://localhost:4311/auth/og
+          bun-version: 1.4.5
+      - run: bun test
+        working-directory: jobs/frontdesk-channel/frontdesk

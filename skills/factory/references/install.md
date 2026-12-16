@@ -101,7 +101,7 @@ Known limit in this version: a Gate started with `-listen` doesn't learn the bro
 
 ## Front desk agent
 
-Front desk is the agent people talk to; it starts a worker for each task. Workers run on this machine with bypass permissions, so use a VM that holds nothing else and only the access the tasks need (`SECURITY.md`). Workers need `claude` on `PATH` and signed in, `bun` on `PATH` (it runs the channel that brings web-app messages to Front desk), this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`. Managed settings must allow the channel: the commands below create `/etc/claude-code/managed-settings.json`, and if that file already exists they leave it alone, so first add `channelsEnabled` and the `frontdesk` entry of `allowedChannelPlugins` to it yourself:
+Front desk is the agent people talk to; it starts a worker for each task. Workers run on this machine with bypass permissions, so use a VM that holds nothing else and only the access the tasks need (`SECURITY.md`). Workers need `claude` on `PATH` and signed in, `bun` on `PATH` (it runs the channel that brings web-app messages to Front desk; `./setup.sh` installs it in `~/.local/bin` if it's missing), this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`. Managed settings must allow the channel: the commands below create `/etc/claude-code/managed-settings.json`, and if that file already exists they leave it alone, so first add `channelsEnabled` and the `frontdesk` entry of `allowedChannelPlugins` to it yourself:
 
 ```sh
 ln -sfn ~/software-factory ~/factory-live

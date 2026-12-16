@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type Rolldown } from "vite";
 import { legacyFrontDeskApi } from "./src/lib/factory-auth.ts";
 
 const SECURITY = {
@@ -36,8 +36,17 @@ function clientVersion(): Plugin {
   };
 }
 
+// Libraries mark their client entry points "use client"; bundling drops the directive, which is harmless here.
+const quietDirectives: NonNullable<Rolldown.InputOptions["onwarn"]> = (
+  warning,
+  warn,
+) => {
+  if (warning.code !== "MODULE_LEVEL_DIRECTIVE") warn(warning);
+};
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  build: { rolldownOptions: { onwarn: quietDirectives } },
   // Node loads the native addon and the satori wasm at runtime (see traceDeps below).
   ssr: { external: ["@resvg/resvg-js", "satori"] },
   plugins: [
@@ -45,6 +54,8 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({ router: { quoteStyle: "double", semicolons: true } }),
     nitro({
+      plugins: ["./src/server/exit-on-close.ts"],
+      rolldownConfig: { onwarn: quietDirectives },
       traceDeps: ["@resvg/resvg-js", "satori", "harfbuzzjs*"],
       routeRules: {
         "/**": { headers: SECURITY },
