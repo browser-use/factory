@@ -18,7 +18,7 @@ factory runs on an [exe.dev](https://exe.dev) VM: exe.dev's proxy gives it its H
 
 ## Sign-in
 
-The first sign-in is a one-time link. `./quickstart.sh link <email>` (or `dist/factory-gate -state ~/.local/state/factory-gate -mint-link <email>`) prints a link that signs that person in once, within 15 minutes, and leads to adding a passkey; after that, sign-in is the passkey. Only someone who can read the Gate's state directory on the VM can make a link, and only for staff: the admin, or someone the admin added. Google sign-in still works if you set `GATE_GOOGLE_CLIENT_ID` and `GATE_LOCAL_GOOGLE_SECRET` (register `<origin>/api/gate/callback/google` on the client); it is optional.
+The first sign-in is a one-time link. `./quickstart.sh link <email>` (or `dist/factory-gate -state ~/.local/state/factory-gate -mint-link <email>`) prints a link that signs that person in once, within 15 minutes, and leads to adding a passkey; after that, sign-in is the passkey. Only someone who can read the Gate's state directory on the VM can make a link, and a link works only for active staff: the admin, or someone the admin added. Google sign-in still works if you set `GATE_GOOGLE_CLIENT_ID` and `GATE_LOCAL_GOOGLE_SECRET` (register `<origin>/api/gate/callback/google` on the client); it is optional.
 
 ## What runs
 
@@ -98,7 +98,7 @@ Before you let agents work: read `SECURITY.md`. Run agents in isolated VMs and n
 | `GATE_RP_BASE_DOMAIN` | The origin's host name or a parent domain of it (`factory.example.com`); the origin must be at or below it |
 | `GATE_APPROVER_EMAIL`, `GATE_APPROVER_LOGIN` | Your admin email and its local part (a letter or digit first, then letters, digits, `.`, `_` or `-`; no `+`); without them the Gate refuses passkey-card approvals |
 | `GATE_PASSKEY_DEADLINE` | Until when people can add their first passkey without an admin's approval |
-| `GATE_GOOGLE_CLIENT_ID`, `GATE_LOCAL_GOOGLE_SECRET` | Optional: a Google OAuth web client, for Google sign-in alongside links. Keep the secret in a file only you can read (`~/.config/factory/google-client-secret`, mode 600) and load it with `GATE_LOCAL_GOOGLE_SECRET="$(cat ~/.config/factory/google-client-secret)"`, so it never passes through an agent's chat |
+| `GATE_GOOGLE_CLIENT_ID`, `GATE_LOCAL_GOOGLE_SECRET` | Optional: a Google OAuth web client, for Google sign-in alongside links. With quickstart, put both lines in `~/.config/factory/local.env` (mode 600) yourself, so the secret never passes through an agent's chat |
 
 ## Front desk agent
 

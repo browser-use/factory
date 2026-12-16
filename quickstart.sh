@@ -161,9 +161,15 @@ cmd_start() {
     printf '%s' "$login" | grep -Eq '^[a-z0-9][a-z0-9._-]*$' ||
         fail "use an email whose part before @ has only letters, digits, . _ or - (no +): $email"
     mkdir -p "$config" "$units" "$HOME/.config/frontdesk-service" "$HOME/.local/bin"
-    chmod 700 "$config"
+    chmod 700 "$config" "$HOME/.config/frontdesk-service"
     # Rewritten on every start, so it always matches this command; your own settings go in local.env, which stays.
-    # GATE_PASSKEY_DEADLINE: people can add their first passkey without an admin's approval for a week from now.
+    # GATE_PASSKEY_DEADLINE: until then people can add their first passkey without an admin's approval. It is kept
+    # while it lies ahead, and set a week out only once it has passed, so a sole admin who missed it can still enrol:
+    # renewing takes a shell on this VM, which already holds the Gate's keys.
+    deadline=$(sed -n 's/^GATE_PASSKEY_DEADLINE=//p' "$config/factory.env" 2>/dev/null || true)
+    if [ -z "$deadline" ] || [ "$(date -u -d "$deadline" +%s 2>/dev/null || echo 0)" -le "$(date -u +%s)" ]; then
+        deadline=$(date -u -d '+7 days' +%FT%TZ)
+    fi
     generated='^(GATE_ADMINS|GATE_APPROVER_EMAIL|GATE_APPROVER_LOGIN|GATE_ORIGIN|GATE_RP_BASE_DOMAIN|GATE_FRONTDESK_URL|GATE_PASSKEY_DEADLINE|CARD_ROOT|FRONTDESK_ADMIN_LOGIN|FRONTDESK_STAFF_DOMAIN|FRONTDESK_PUBLIC_ORIGIN|FRONTDESK_GATE_ENV|FRONTDESK_GATE_PUBLIC_KEY_FILE|FRONTDESK_ADDR|HOST|PORT|FACTORY_GATE_URL|FACTORY_PUBLIC_ORIGIN)='
     if [ -f "$config/factory.env" ] && grep -Evq "$generated|^[[:space:]]*(#|$)" "$config/factory.env"; then
         # settings someone added by hand move to local.env, once, so the rewrite below keeps them
@@ -186,7 +192,7 @@ GATE_APPROVER_LOGIN=$login
 GATE_ORIGIN=$origin
 GATE_RP_BASE_DOMAIN=$host
 GATE_FRONTDESK_URL=http://127.0.0.1:$frontdesk_port
-GATE_PASSKEY_DEADLINE=$(date -u -d '+7 days' +%FT%TZ)
+GATE_PASSKEY_DEADLINE=$deadline
 CARD_ROOT=$root
 FRONTDESK_ADMIN_LOGIN=$login
 FRONTDESK_STAFF_DOMAIN=$domain
