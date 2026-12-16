@@ -327,12 +327,15 @@ cmd_signin() {
         mkfifo -m 600 "$dir/claude.in"
         input=$dir/claude.in
     fi
-    # both FIFOs open read-write, so neither open waits and the sign-in never gets SIGPIPE once this
-    # script stops reading; what it prints later stays in the pipe until it exits. The link is good for 15 minutes.
+    # both FIFOs open read-write, so neither open waits and the sign-in never gets SIGPIPE once this script
+    # stops reading. Only the first 32 KiB reaches the output pipe, less than it holds, so the sign-in never
+    # blocks; dd passes each byte on at once, and the echo ends a last line that has no newline.
+    # The link is good for 15 minutes.
     # shellcheck disable=SC2016 # expanded by the inner sh
     systemd-run --user --quiet --collect --unit "$unit" -p RuntimeMaxSec=900 \
         --setenv=PATH="$PATH" --setenv=HOME="$HOME" --setenv=NO_COLOR=1 \
-        sh -c 'exec <>"$1" 1<>"$2" 2>&1; eval "$3"' sh "$input" "$out" "$login"
+        sh -c 'exec <>"$1" 3<>"$2"; { eval "$3"; echo; } 2>&1 | { dd bs=1 count=32768 status=none >&3; cat >/dev/null; }' \
+        sh "$input" "$out" "$login"
     # show the output up to the line the person needs: the link, or Codex's code after it
     # shellcheck disable=SC2016 # awk code
     timeout 30 awk -v ready="$ready" '{ gsub(/\033\[[0-9;]*m/, "") }
