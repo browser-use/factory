@@ -2,6 +2,7 @@
 # Sets up and runs the Factory on an exe.dev VM, one step at a time; every step can be run again.
 #   quickstart.sh install          install the missing tools and build (needs sudo)
 #   quickstart.sh check            check every prerequisite; prints the command that fixes each one missing
+#   quickstart.sh signin <tool>    sign in claude, codex or gh: prints a link (and a code) to open in your browser
 #   quickstart.sh start <email>    start the Gate, Front desk and the web app as services, with <email> as the admin
 #   quickstart.sh agent            start the Front desk agent (Claude Code) that people talk to
 #   quickstart.sh link <email>     print a one-time sign-in link for <email>
@@ -37,6 +38,8 @@ version_at_least() { # version_at_least <have> <want>
 go_ok() { command -v go >/dev/null && version_at_least "$(go env GOVERSION | sed 's/^go//')" 1.27.4; }
 node_ok() { command -v node >/dev/null && command -v npm >/dev/null && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)'; }
 claude_ok() { command -v claude >/dev/null && claude auth status 2>/dev/null | jq -e .loggedIn >/dev/null; }
+codex_ok() { command -v codex >/dev/null && codex login status >/dev/null 2>&1; }
+gh_ok() { command -v gh >/dev/null && gh auth status --hostname github.com >/dev/null 2>&1; }
 
 # fetch <url> <file>: download, failing on any error, so a broken download never runs
 fetch() { curl -fsSL --retry 3 -o "$2" "$1" || fail "could not download $1"; }
@@ -103,22 +106,10 @@ cmd_check() {
     else
         fix "build" "$root/setup.sh"
     fi
-    say "Sign-ins (run each in an interactive ssh -t session: it prints a link to open in your browser)"
-    if claude_ok; then
-        ok "Claude Code signed in"
-    else
-        fix "Claude Code: sign in with your Claude Max account, then paste back the code it asks for" "claude auth login"
-    fi
-    if command -v codex >/dev/null && codex login status >/dev/null 2>&1; then
-        ok "Codex signed in"
-    else
-        fix "Codex: sign in with your ChatGPT account" "codex login --device-auth"
-    fi
-    if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
-        ok "GitHub CLI signed in"
-    else
-        fix "GitHub CLI (workers open pull requests with it)" "gh auth login --hostname github.com --git-protocol https --web"
-    fi
+    say "Sign-ins (each prints a link to open in your browser)"
+    if claude_ok; then ok "Claude Code signed in"; else fix "Claude Code: sign in with your Claude Max account" "$qs signin claude"; fi
+    if codex_ok; then ok "Codex signed in"; else fix "Codex: sign in with your ChatGPT account" "$qs signin codex"; fi
+    if gh_ok; then ok "GitHub CLI signed in"; else fix "GitHub CLI (workers open pull requests with it)" "$qs signin gh"; fi
     say "This VM"
     if getent hosts "$host" >/dev/null; then
         ok "web address $origin"
@@ -283,11 +274,75 @@ cmd_agent() {
     say "Front desk is running. Talk to it in the web app at $origin, or with: claude agents"
 }
 
+# signin <claude|codex|gh> [--code]: each sign-in runs as a short-lived user service, so it needs no terminal and
+# outlives this ssh call. It prints the link to open in a browser; Codex and GitHub then finish on their own, and
+# Claude finishes when its code arrives on stdin: printf '%s\n' "<code>" | quickstart.sh signin claude --code
+cmd_signin() {
+    tool=${1:-}
+    dir=$HOME/.local/state/factory-signin
+    case $tool in
+    claude) login='claude auth login --claudeai' ;;
+    codex) login='codex login --device-auth' ;;
+    gh) login='gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git' ;;
+    *) fail "usage: $qs signin claude|codex|gh" ;;
+    esac
+    unit=factory-signin-$tool
+    log=$dir/$tool.log
+    if [ "${2:-}" = --code ]; then
+        [ "$tool" = claude ] || fail "only claude takes a code; $tool finishes on its own once you approve in the browser"
+        systemctl --user is-active --quiet "$unit" || fail "no Claude sign-in is waiting; run $qs signin claude first"
+        IFS= read -r code || fail "pass the code on stdin: printf '%s\\n' '<code>' | $qs signin claude --code"
+        # shellcheck disable=SC2016 # expanded by the inner sh
+        printf '%s\n' "$code" | timeout 10 sh -c 'cat >"$1"' sh "$dir/claude.in" || fail "could not hand the code to the sign-in"
+        i=0
+        while systemctl --user is-active --quiet "$unit" && [ "$i" -lt 60 ]; do sleep 1 && i=$((i + 1)); done
+        if claude_ok; then
+            rm -f "$dir/claude.in" "$log"
+            say "Claude Code signed in. Next: $qs check"
+            return
+        fi
+        sed 's/\x1b\[[0-9;]*m//g' "$log" | tail -n 2 >&2
+        fail "Claude Code did not sign in; run $qs signin claude again for a new link"
+    fi
+    case $tool in claude) ! claude_ok ;; codex) ! codex_ok ;; gh) ! gh_ok ;; esac || {
+        say "$tool is already signed in"
+        return
+    }
+    mkdir -p "$dir" && chmod 700 "$dir"
+    systemctl --user stop "$unit" 2>/dev/null || true
+    systemctl --user reset-failed "$unit" 2>/dev/null || true
+    rm -f "$dir/$tool.in" "$log"
+    (umask 077 && : >"$log")
+    input=/dev/null
+    if [ "$tool" = claude ]; then
+        mkfifo -m 600 "$dir/claude.in"
+        input=$dir/claude.in
+    fi
+    # read-write, so opening the FIFO doesn't wait for a writer; the link is good for 15 minutes
+    # shellcheck disable=SC2016 # expanded by the inner sh
+    systemd-run --user --quiet --collect --unit "$unit" -p RuntimeMaxSec=900 \
+        --setenv=PATH="$PATH" --setenv=HOME="$HOME" --setenv=NO_COLOR=1 \
+        sh -c 'exec <>"$1" >>"$2" 2>&1; eval "$3"' sh "$input" "$log" "$login"
+    i=0
+    until grep -q 'https://' "$log" || [ "$i" -ge 30 ]; do sleep 1 && i=$((i + 1)); done
+    grep -q 'https://' "$log" || {
+        cat "$log" >&2
+        fail "$tool printed no sign-in link"
+    }
+    sleep 1
+    sed -e 's/\x1b\[[0-9;]*m//g' -e '/^[[:space:]]*$/d' -e '/Paste code here/d' "$log"
+    case $tool in
+    claude) say "Open the link, sign in with Claude Max, then pass the code it shows: printf '%s\\n' '<code>' | $qs signin claude --code" ;;
+    *) say "Open the link and enter the code; it finishes on its own. Then: $qs check" ;;
+    esac
+}
+
 case ${1:-} in
 install) cmd_install ;;
 check) cmd_check ;;
+signin) shift && cmd_signin "$@" ;;
 start) shift && cmd_start "$@" ;;
 link) shift && cmd_link "$@" ;;
 agent) cmd_agent ;;
-*) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' && exit 2 ;;
+*) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' && exit 2 ;;
 esac
