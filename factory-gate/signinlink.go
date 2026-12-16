@@ -102,7 +102,9 @@ func (req *request) linkSignIn() error {
 	if !person.value.Staff.Active {
 		return rejection{http.StatusForbidden, "active staff required"}
 	}
-	nonce, err := write(key{"link-nonce", digest(claims.Nonce)}, true, expires)
+	// the spent nonce outlives the link by a full lifetime, so a store that drops expired rows (localstate.go) can't drop
+	// it while a request that passed the expiry check is still on its way to spending it again
+	nonce, err := write(key{"link-nonce", digest(claims.Nonce)}, true, expires.Add(linkLifetime))
 	if err != nil {
 		return err
 	}

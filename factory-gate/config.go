@@ -159,8 +159,11 @@ func readConfig(local bool) (config, error) {
 	if err != nil {
 		return cfg, errors.New("GATE_PASSKEY_DEADLINE must be RFC3339")
 	}
-	if len(cfg.admins) == 0 || (cfg.googleClient == "" && !local) {
-		return cfg, errors.New("GATE_ADMINS and GATE_GOOGLE_CLIENT_ID are required")
+	if len(cfg.admins) == 0 {
+		return cfg, errors.New("GATE_ADMINS is required")
+	}
+	if cfg.googleClient == "" && !local {
+		return cfg, errors.New("GATE_GOOGLE_CLIENT_ID is required")
 	}
 	if local {
 		cfg.googleSecret = os.Getenv("GATE_LOCAL_GOOGLE_SECRET")

@@ -163,3 +163,16 @@ func TestSignInLinkExpiringDuringTheRequestFails(t *testing.T) {
 	f.gate.db = slowStore{f.gate.db, f, 2 * time.Second}
 	f.callHeaders("GET", path, nil, "", 401, map[string]string{"X-Real-IP": firstIP})
 }
+
+func TestSpentLinkNonceOutlivesTheLink(t *testing.T) {
+	f := newFixture(t)
+	key := f.enableLinks()
+	f.callHeaders("GET", f.linkPath(key, staffEmail, f.now), nil, "", 302, map[string]string{"X-Real-IP": firstIP})
+	rows, err := f.gate.db.list(t.Context(), "link-nonce", "", "", 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("nonce rows %v: %v", rows, err)
+	}
+	if left := time.Unix(rows[0].expires, 0).Sub(f.now); left < 2*linkLifetime-time.Second {
+		t.Fatalf("the spent nonce lasts only %v after the link was made", left)
+	}
+}
