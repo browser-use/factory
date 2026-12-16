@@ -26,9 +26,12 @@ const note = "text-left text-[13px] text-muted-foreground";
 export function GateSignIn({
   identity,
   callbackUrl,
+  linkOnly = false,
 }: {
   identity: GateIdentity;
   callbackUrl?: string;
+  // the gate has no Google sign-in: a first passkey starts from a one-time link made on the Factory's machine
+  linkOnly?: boolean;
 }) {
   const [lost, setLost] = useState(false);
   const [recovery, setRecovery] = useState(false);
@@ -45,6 +48,10 @@ export function GateSignIn({
   };
   const screen = gateScreen(identity);
   const person = identity && identity !== "unavailable" ? identity : null;
+  const viaLink = linkOnly || person?.google === false;
+  const freshSignIn = viaLink
+    ? "Get a sign-in link"
+    : "Sign in with Google again";
   const touch = (phone = false) =>
     run(async () => {
       try {
@@ -92,6 +99,27 @@ export function GateSignIn({
       >
         Try again
       </Button>
+    );
+  } else if (linkOnly && screen !== "ready" && !saved) {
+    title = "Sign in with a link";
+    description = "This Factory signs people in with one-time links.";
+    content = (
+      <>
+        {account}
+        <p className={note}>
+          On the Factory’s machine, in <code>~/software-factory</code>, run{" "}
+          <code>
+            dist/factory-gate -state ~/.local/state/factory-gate -mint-link
+            you@example.com
+          </code>{" "}
+          with your email and open the link it prints within 15 minutes. It
+          takes you to your passkey. No access to the machine? Ask an admin for
+          a link.
+        </p>
+        <Button type="button" className={link} onClick={() => touch()}>
+          I already have a passkey
+        </Button>
+      </>
     );
   } else if (screen === "ready") {
     title = "You’re signed in";
@@ -154,7 +182,9 @@ export function GateSignIn({
       : "Sign in to add your first passkey";
     description = approval
       ? "Sign-up closed. An admin now approves every first passkey."
-      : "A fresh Google sign-in is needed to add a passkey.";
+      : viaLink
+        ? "A new sign-in link is needed to add a passkey."
+        : "A fresh Google sign-in is needed to add a passkey.";
     content = (
       <>
         {account}
@@ -166,9 +196,7 @@ export function GateSignIn({
           </p>
         )}
         <a className={primary} href={google}>
-          {approval
-            ? "Sign in again after approval"
-            : "Sign in with Google again"}
+          {approval ? "Sign in again after approval" : freshSignIn}
         </a>
       </>
     );
@@ -194,12 +222,14 @@ export function GateSignIn({
             {person?.admin
               ? "Admins can’t let themselves back in. Ask another Factory admin for a video call."
               : "Ask a Factory admin for a video call. They can let you add a new passkey."}{" "}
-            Your old passkeys will stop working. Sign in with Google again after
-            they approve.
+            Your old passkeys will stop working. {freshSignIn} after they
+            approve.
           </p>
         )}
         <a className={link} href={`${google}&reauth=1`} onClick={startGoogle}>
-          Not you? Use another Google account
+          {viaLink
+            ? "Not you? Get your own sign-in link"
+            : "Not you? Use another Google account"}
         </a>
         <Button type="button" className={link} onClick={showLost(false)}>
           Back to passkey

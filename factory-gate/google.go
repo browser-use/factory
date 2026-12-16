@@ -79,6 +79,11 @@ func (req *request) startGoogle() error {
 	if site := req.Request.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" {
 		return rejection{http.StatusForbidden, "start sign-in from the Factory"}
 	}
+	if req.google == nil && req.cfg.linkKey != nil {
+		back := url.Values{"callbackUrl": {req.URL.Query().Get("callbackUrl")}}
+		http.Redirect(req.ResponseWriter, req.Request, linkPage+"&"+back.Encode(), http.StatusFound)
+		return nil
+	}
 	if req.google == nil {
 		return rejection{http.StatusServiceUnavailable, "Google sign-in unavailable"}
 	}
@@ -164,10 +169,10 @@ func (req *request) finishGoogle() (result error) {
 		return rejection{http.StatusForbidden, "active staff required"}
 	}
 	req.at = req.now().UTC()
-	return req.createSession(person, googleOnly, item.value.Back, claims.AuthTime)
+	return req.createSession(person, googleOnly, "sign_in", item.value.Back, claims.AuthTime)
 }
 
-func (req *request) createSession(person record[account], kind, back string, authTime int64, updates ...change) error {
+func (req *request) createSession(person record[account], kind, event, back string, authTime int64, updates ...change) error {
 	isTest := kind == testOnly || kind == previewKind
 	lifetime := staffLifetime
 	if isTest {
@@ -175,10 +180,6 @@ func (req *request) createSession(person record[account], kind, back string, aut
 	}
 	value := req.newSession(person, kind, lifetime)
 	value.Test, value.LifetimeFixed, value.Preview = isTest, isTest, kind == previewKind
-	event := "sign_in"
-	if value.Test {
-		event = "test_sign_in"
-	}
 	if err := req.saveSession(value, append(updates, person.check()), audit{Event: event, Subject: req.actor, GoogleAuthTime: authTime}); err != nil {
 		return err
 	}

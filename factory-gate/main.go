@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -28,7 +29,17 @@ import (
 func main() {
 	listen := flag.String("listen", "", "run a local HTTP server with an in-memory store")
 	state := flag.String("state", "", "with -listen, keep the store and signing key in this directory so they survive a restart")
+	mint := flag.String("mint-link", "", "with -state, print a one-time sign-in link for this staff email at GATE_ORIGIN and exit")
 	flag.Parse()
+	if *mint != "" {
+		link, err := mintFromState(*state, *mint)
+		if err != nil {
+			slog.Error("factory-gate -mint-link", "error", err)
+			os.Exit(1)
+		}
+		fmt.Println(link)
+		return
+	}
 	if *state != "" && *listen == "" {
 		slog.Error("factory-gate stopped", "error", "-state needs -listen")
 		os.Exit(2)
@@ -92,7 +103,22 @@ func run(listen, state string) error {
 			return err
 		}
 	}
-	provider := newGoogle(ctx, cfg, &http.Client{Timeout: 10 * time.Second})
+	if listen != "" && state != "" {
+		if cfg.linkKey, err = loadLinkKey(state, true); err != nil {
+			return err
+		}
+		// -mint-link reads the origin from here, so it needs nothing but the directory
+		if err := writePrivate(filepath.Join(state, originFile), []byte(cfg.origin)); err != nil {
+			return err
+		}
+	}
+	if cfg.googleClient == "" && cfg.linkKey == nil {
+		return errors.New("a local gate needs GATE_GOOGLE_CLIENT_ID or -state, which turns on sign-in links")
+	}
+	var provider *google
+	if cfg.googleClient != "" {
+		provider = newGoogle(ctx, cfg, &http.Client{Timeout: 10 * time.Second})
+	}
 	gate, err := newGate(cfg, db, provider)
 	if err != nil {
 		return err
@@ -220,4 +246,20 @@ func openLocal(ctx context.Context, state string, admins map[string]bool) (_ for
 		}
 	}
 	return signer, db, nil
+}
+
+// mintFromState makes the link for email from the sign-in key and origin a gate started with -state left in it.
+func mintFromState(state, email string) (string, error) {
+	if state == "" {
+		return "", errors.New("-mint-link needs -state, the gate's state directory")
+	}
+	key, err := loadLinkKey(state, false)
+	if err != nil {
+		return "", fmt.Errorf("start the gate with -state %s first: %w", state, err)
+	}
+	origin, err := readPrivate(filepath.Join(state, originFile))
+	if err != nil {
+		return "", fmt.Errorf("start the gate with -state %s first: %w", state, err)
+	}
+	return mintLink(key, string(origin), email, time.Now())
 }

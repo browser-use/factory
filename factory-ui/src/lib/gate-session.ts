@@ -9,6 +9,8 @@ export type GateSession = {
   has_passkey: boolean;
   can_register: boolean;
   enrolment_closed: boolean;
+  // false when the gate signs people in with one-time links instead of Google
+  google?: boolean;
 };
 
 export type GateIdentity = GateSession | "unavailable" | null;

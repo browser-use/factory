@@ -173,7 +173,9 @@ func (req *request) sessionInfo() error {
 		HasPasskey      bool      `json:"has_passkey"`
 		CanRegister     bool      `json:"can_register"`
 		EnrolmentClosed bool      `json:"enrolment_closed"`
-	}{req.actor, req.account.value.Staff.Name, req.cfg.admins[req.actor], state, req.session.value.Expires, hasPasskey, canRegister, !req.at.Before(req.cfg.deadline)})
+		Google          bool      `json:"google"` // false: a first sign-in uses a one-time link (signinlink.go)
+	}{req.actor, req.account.value.Staff.Name, req.cfg.admins[req.actor], state, req.session.value.Expires, hasPasskey, canRegister,
+		!req.at.Before(req.cfg.deadline), req.google != nil})
 }
 
 type sessionSummary struct {

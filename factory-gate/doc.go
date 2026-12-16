@@ -53,9 +53,14 @@
 // signed link previews are production-only.
 // Front desk refuses /factory/ requests without a pin.
 //
-// go run . -listen 127.0.0.1:8080 with GATE_LOCAL_GOOGLE_SECRET runs it on an in-memory store with an ephemeral signing key.
+// go run . -listen 127.0.0.1:8080 with GATE_GOOGLE_CLIENT_ID and GATE_LOCAL_GOOGLE_SECRET runs it on an in-memory store with an
+// ephemeral signing key.
 // Add -state <dir> to keep the store and signing key in that directory instead (localstate.go), so a restart keeps every
 // passkey and Front desk's pinned key; the directory and its files must be private to the gate's user, and one gate holds it at a time.
+// -state also turns on one-time sign-in links (signinlink.go), and then Google is optional: on the gate's machine,
+// factory-gate -state <dir> -mint-link <email> prints a link that signs that active staff member in once within 15 minutes,
+// like a Google sign-in, so a passkey is still needed. Without Google, GET /signin/google sends people to the page that
+// explains this.
 // With -listen only, GATE_ENV defaults to production. Without Vercel settings or previews, the gate accepts requests
 // without an OIDC token and ignores their location headers. GATE_LOCAL_OIDC=off also does this with Vercel settings present
 // when previews are disabled. Keep the standalone listener private.

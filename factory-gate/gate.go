@@ -102,6 +102,7 @@ type route struct {
 var routes = map[string]route{
 	basePath + "/signin/google":           {http.MethodGet, public, (*request).startGoogle},
 	basePath + "/callback/google":         {http.MethodGet, public, (*request).finishGoogle},
+	linkSignInPath:                        {http.MethodGet, public, (*request).linkSignIn},
 	testSignInPath:                        {http.MethodGet, public, (*request).testSignIn},
 	testPairPath:                          {http.MethodPost, public, (*request).testPairStep},
 	publicKeyPath:                         {http.MethodGet, public, (*request).publicKey},
@@ -187,7 +188,7 @@ func (req *request) dispatch(ctx context.Context) error {
 	path := req.URL.Path
 	selected, ok := routes[path]
 	if !ok || (req.preview && !previewRoutes[path]) || (path == testPairPath && !req.preview) ||
-		((path == testSignInPath || path == v1TestSignInPath) && !req.testMintEnabled()) {
+		((path == testSignInPath || path == v1TestSignInPath) && !req.testMintEnabled()) || (path == linkSignInPath && req.cfg.linkKey == nil) {
 		return rejection{http.StatusNotFound, "route not found"}
 	}
 	if req.Method != selected.method {
