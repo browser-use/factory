@@ -109,6 +109,9 @@ func (req *request) linkSignIn() error {
 	unused := ""
 	nonce.expect = &unused
 	req.at = req.now().UTC()
+	if !expires.After(req.at) { // expired while the account loaded
+		return linkFailed
+	}
 	err = req.createSession(person, googleOnly, "link_sign_in", "/auth/gate", 0, nonce)
 	if errors.Is(err, errConflict) {
 		return linkFailed // already used

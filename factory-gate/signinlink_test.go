@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -139,4 +140,26 @@ func TestLinkKeyFile(t *testing.T) {
 	if err != nil || !strings.HasPrefix(link, testOrigin+linkSignInPath+"?t=") {
 		t.Fatalf("link %q: %v", link, err)
 	}
+}
+
+// slowStore moves the clock on when an account is read, as a slow store would.
+type slowStore struct {
+	store
+	f    *fixture
+	step time.Duration
+}
+
+func (db slowStore) get(ctx context.Context, id key) (row, error) {
+	if id.pk == accountKey(staffEmail).pk {
+		db.f.now = db.f.now.Add(db.step)
+	}
+	return db.store.get(ctx, id)
+}
+
+func TestSignInLinkExpiringDuringTheRequestFails(t *testing.T) {
+	f := newFixture(t)
+	key := f.enableLinks()
+	path := f.linkPath(key, staffEmail, f.now.Add(-linkLifetime+time.Second)) // one second left
+	f.gate.db = slowStore{f.gate.db, f, 2 * time.Second}
+	f.callHeaders("GET", path, nil, "", 401, map[string]string{"X-Real-IP": firstIP})
 }
