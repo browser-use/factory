@@ -23,7 +23,7 @@ Before you start, on your own computer:
 3. [UI Harness](https://github.com/browser-use/ui-harness), so that agent can use your Chrome. On macOS or Linux:
 
    ```sh
-   mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/ui-harness "https://github.com/browser-use/ui-harness/releases/download/v0.1.0/ui-harness-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" && chmod +x ~/.local/bin/ui-harness
+   mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/ui-harness "https://github.com/browser-use/ui-harness/releases/download/v0.1.1/ui-harness-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" && chmod +x ~/.local/bin/ui-harness
    claude mcp add --scope user ui_harness -- ~/.local/bin/ui-harness mcp   # or: codex mcp add ui_harness -- ~/.local/bin/ui-harness mcp
    ```
 
