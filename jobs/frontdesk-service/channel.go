@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -180,7 +182,12 @@ func (d *deliverer) turnEnded() bool {
 func (d *deliverer) waiting(ctx context.Context, l InboxLine, err error) {
 	if err.Error() != d.lastFail {
 		d.lastFail = err.Error()
-		slog.Error(fmt.Sprintf("chat waiting desk=%s id=%s: %v", d.desk, l.ID, err))
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			// no Front desk session is up yet (or it is restarting): expected, and the line is delivered once one starts
+			slog.Info(fmt.Sprintf("chat queued desk=%s id=%s: no Front desk session is listening yet", d.desk, l.ID))
+		} else {
+			slog.Error(fmt.Sprintf("chat waiting desk=%s id=%s: %v", d.desk, l.ID, err))
+		}
 	}
 	if d.idle != nil && d.idle() {
 		// an idle desk has no session by design: its lines wait for its owner's next message, which starts it; an alert
