@@ -167,7 +167,13 @@ cmd_start() {
     generated='^(GATE_ADMINS|GATE_APPROVER_EMAIL|GATE_APPROVER_LOGIN|GATE_ORIGIN|GATE_RP_BASE_DOMAIN|GATE_FRONTDESK_URL|GATE_PASSKEY_DEADLINE|CARD_ROOT|FRONTDESK_ADMIN_LOGIN|FRONTDESK_STAFF_DOMAIN|FRONTDESK_PUBLIC_ORIGIN|FRONTDESK_GATE_ENV|FRONTDESK_GATE_PUBLIC_KEY_FILE|FRONTDESK_ADDR|HOST|PORT|FACTORY_GATE_URL|FACTORY_PUBLIC_ORIGIN)='
     if [ -f "$config/factory.env" ] && grep -Evq "$generated|^[[:space:]]*(#|$)" "$config/factory.env"; then
         # settings someone added by hand move to local.env, once, so the rewrite below keeps them
-        (umask 077 && grep -Ev "$generated|^[[:space:]]*(#|$)" "$config/factory.env" >>"$config/local.env")
+        (
+            umask 077
+            # a newline first if local.env doesn't end in one, so no two settings join
+            [ ! -s "$config/local.env" ] || [ -z "$(tail -c 1 "$config/local.env")" ] || printf '\n' >>"$config/local.env"
+            grep -Ev "$generated|^[[:space:]]*(#|$)" "$config/factory.env" >>"$config/local.env"
+            chmod 600 "$config/local.env"
+        )
         say "Moved your own settings from factory.env to $config/local.env"
     fi
     rm -f "$config/factory.env"
