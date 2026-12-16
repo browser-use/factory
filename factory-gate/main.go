@@ -178,20 +178,23 @@ func validLambdaEvent(event *events.LambdaFunctionURLRequest) bool {
 
 // openLocal makes a local gate's signer and store, kept in the state directory when one is given, and adds each admin
 // who has no account yet as active staff.
-func openLocal(ctx context.Context, state string, admins map[string]bool) (forwardSigner, store, error) {
+func openLocal(ctx context.Context, state string, admins map[string]bool) (_ forwardSigner, _ store, err error) {
 	var key ed25519.PrivateKey
 	db := newMemory()
 	if state != "" {
-		lock, err := openStateDir(state)
-		if err != nil {
+		var lock *os.File
+		if lock, err = openStateDir(state); err != nil {
 			return nil, nil, err
 		}
+		defer func() { // err is the result: closes the lock on any failure below, the seeding included
+			if err != nil {
+				_ = lock.Close()
+			}
+		}()
 		if key, err = loadSigningKey(state); err != nil {
-			_ = lock.Close()
 			return nil, nil, err
 		}
 		if db, err = loadMemory(state, time.Now()); err != nil {
-			_ = lock.Close()
 			return nil, nil, err
 		}
 		db.lock = lock

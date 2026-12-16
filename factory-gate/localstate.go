@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -50,8 +51,13 @@ func openStateDir(dir string) (*os.File, error) {
 	if !info.IsDir() || !privateTo(info) {
 		return nil, fmt.Errorf("state directory %s must be a directory owned by this user with no group or other access (chmod 700)", dir)
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600) //nolint:gosec // In the operator's -state directory.
+	path := filepath.Join(dir, lockFile)
+	lock, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600) //nolint:gosec // In the operator's -state directory.
 	if err != nil {
+		return nil, err
+	}
+	if err := checkPrivate(lock, path); err != nil {
+		_ = lock.Close()
 		return nil, err
 	}
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
@@ -73,19 +79,29 @@ func readPrivate(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
+	if err := checkPrivate(file, path); err != nil {
 		return nil, err
-	}
-	links, ok := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || !privateTo(info) || !ok || links.Nlink != 1 {
-		return nil, fmt.Errorf("%s must be a plain file owned by this user with no group or other access (chmod 600)", path)
 	}
 	return io.ReadAll(file)
 }
 
+// checkPrivate checks the open file is a plain file with one link, owned by this user with no group or other access.
+func checkPrivate(file *os.File, path string) error {
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	links, ok := info.Sys().(*syscall.Stat_t)
+	if !info.Mode().IsRegular() || !privateTo(info) || !ok || links.Nlink != 1 {
+		return fmt.Errorf("%s must be a plain file owned by this user with no group or other access (chmod 600)", path)
+	}
+	return nil
+}
+
 // writePrivate replaces path with data: a temporary file is written and synced, renamed over path, and the directory
-// synced, so a crash leaves the old file or the new one, never part of one.
+// synced, so a crash leaves the old file or the new one, never part of one. Once the rename is done the new file is in
+// place, so a failure to sync the directory after it is logged, not returned: returning it would report as failed a
+// change a restart would load.
 func writePrivate(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	file, err := os.CreateTemp(dir, filepath.Base(path)+".*") // mode 600
@@ -108,11 +124,14 @@ func writePrivate(path string, data []byte) error {
 		return err
 	}
 	handle, err := os.Open(dir) //nolint:gosec // The operator's -state directory.
-	if err != nil {
-		return err
+	if err == nil {
+		err = handle.Sync()
+		_ = handle.Close()
 	}
-	defer func() { _ = handle.Close() }()
-	return handle.Sync()
+	if err != nil {
+		slog.Warn("state directory not synced after a write", "path", path, "error", err)
+	}
+	return nil
 }
 
 // loadSigningKey reads the seed in dir, making one the first time.

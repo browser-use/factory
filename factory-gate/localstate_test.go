@@ -145,6 +145,13 @@ func TestOneGatePerStateDirectory(t *testing.T) {
 		t.Fatalf("the directory stayed locked after the first gate exited: %v", err)
 	}
 	again.Close()
+	// a lock file another user could reach through a second link is refused
+	if err := os.Link(filepath.Join(dir, lockFile), filepath.Join(t.TempDir(), "lock")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openStateDir(dir); err == nil || !strings.Contains(err.Error(), "chmod 600") {
+		t.Fatalf("a hard-linked lock file was accepted: %v", err)
+	}
 }
 
 func TestMemoryOnlyGateKeepsNothing(t *testing.T) {
@@ -152,4 +159,27 @@ func TestMemoryOnlyGateKeepsNothing(t *testing.T) {
 	if err != nil || signer == nil || db.(*memory).path != "" {
 		t.Fatalf("without -state the gate must stay in memory: %v", err)
 	}
+}
+
+func TestOpenLocalReleasesTheLockWhenSeedingFails(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	_, db, err := openLocal(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = db.(*memory).lock.Close()
+	if err := os.Chmod(dir, 0o500); err != nil { // seeding an admin can no longer save
+		t.Fatal(err)
+	}
+	if _, _, err := openLocal(t.Context(), dir, map[string]bool{"alice@example.com": true}); err == nil {
+		t.Fatal("seeding into a read-only directory succeeded")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := openStateDir(dir)
+	if err != nil {
+		t.Fatalf("the failed start kept the lock: %v", err)
+	}
+	_ = lock.Close()
 }
