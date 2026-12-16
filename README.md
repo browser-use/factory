@@ -18,7 +18,7 @@ factory runs on an [exe.dev](https://exe.dev) VM and needs four accounts, about 
 
 Before you start, on your own computer:
 
-1. Chrome, with **Allow remote debugging** ticked at `chrome://inspect/#remote-debugging`.
+1. Chrome, with **Allow remote debugging** ticked at `chrome://inspect/#remote-debugging`. On a Linux machine with no display, such as a VM, run Chrome headless instead (below).
 2. A terminal agent you are already signed in to: [Claude Code](https://claude.com/claude-code) or [Codex CLI](https://github.com/openai/codex).
 3. [UI Harness](https://github.com/browser-use/ui-harness), so that agent can use your Chrome. On macOS or Linux:
 
@@ -29,6 +29,19 @@ Before you start, on your own computer:
 
    On Windows, follow its [install guide](https://github.com/browser-use/ui-harness/blob/main/skills/ui-harness/references/install.md).
 
+### On a Linux machine with no display
+
+If your terminal agent runs on a VM or server with no screen, the `chrome://inspect` toggle isn't there to tick. Start Chrome headless instead and point UI Harness at it; this replaces the `mcp add` line above:
+
+```sh
+command -v google-chrome || { curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt-get install -y ./google-chrome-stable_current_amd64.deb; }   # Debian or Ubuntu on x86-64
+sudo loginctl enable-linger "$(id -un)"   # keeps Chrome running after you log out
+systemd-run --user --unit=factory-chrome google-chrome --headless=new --no-sandbox --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir="$HOME/.factory-chrome" about:blank
+claude mcp add --scope user ui_harness -e BU_CDP_URL=http://127.0.0.1:9222 -- ~/.local/bin/ui-harness mcp   # or: codex mcp add ui_harness --env BU_CDP_URL=http://127.0.0.1:9222 -- ~/.local/bin/ui-harness mcp
+```
+
+`systemctl --user stop factory-chrome` stops it. This Chrome asks for no **Allow**. You can't see this Chrome, so in the prompt below replace `Use the ui_harness browser tools in my Chrome for every web page` with `Use the ui_harness browser tools for every web page, but give me the link for each page where I sign in, pay or add a passkey, and I open it in my own browser`.
+
 Then start a new `claude` or `codex` session, paste this, and click **Allow** each time Chrome asks (it asks again whenever the agent reconnects):
 
 ```text
@@ -37,7 +50,7 @@ Set up factory (https://github.com/browser-use/factory) for me on an exe.dev VM.
 1. Accounts. For each of these, use my account and plan if I already have one; otherwise open its signup in my Chrome, fill in what you can, and stop at the payment page so I pay myself: exe.dev Personal ($15/month), ChatGPT Pro (the $100/month tier), Claude Max ($100/month), GitHub (free).
 2. VM. If `ssh exe.dev ls` fails, sign me up as the First-time signup section of https://raw.githubusercontent.com/boldsoftware/exe.dev/main/skill/SKILL.md says, without a terminal: make an SSH key with `ssh-keygen -t ed25519` if I have none, ask me for my email, run `printf '%s\n' '<my email>' | ssh exe.dev`, and ask me to click the link in the email exe.dev sends. Then run `ssh exe.dev billing activate --json` and give me its `url` (it works once, for 15 minutes) to open myself, choose Personal and pay. If `ssh exe.dev ls --json` already lists my Factory VM, use it; otherwise create one with `ssh exe.dev new --name=factory --json` (another name if that one is taken). Use its `ssh_dest` for every command below.
 3. Install. On the VM: `{ [ -d ~/software-factory ] || git clone -q https://github.com/browser-use/factory ~/software-factory; } && git -C ~/software-factory fetch -q --tags origin && git -C ~/software-factory checkout -q refs/tags/v0.1.0 && ~/software-factory/quickstart.sh install`.
-4. Sign-ins. On the VM run `~/software-factory/quickstart.sh check` and run each FIX line's command there, in order. Each `signin` prints a link: open it in my Chrome and let me sign in with the matching account above. For Codex and GitHub, enter the code it printed on that page. For Claude, the page shows a code once I have signed in: pass it on the VM's stdin, never as an argument: `printf '%s\n' '<code>' | ssh <ssh_dest> '~/software-factory/quickstart.sh signin claude --code'`. If ChatGPT says device code sign-in is off, turn it on in its Security settings. Repeat until check says All set.
+4. Sign-ins. On the VM run `~/software-factory/quickstart.sh check` and run each FIX line's command there, in order. Each `signin` prints a link: open it in my Chrome and let me sign in with the matching account above. For Codex and GitHub, enter the code it printed on that page. For Claude, the page shows a code once I have signed in: pass it on the VM's stdin, never as an argument: `printf '%s\n' '<code>' | ssh <ssh_dest> '~/software-factory/quickstart.sh signin claude --code'`. If ChatGPT says device code sign-in is off, turn it on in its Security settings. There are three: Claude, Codex and GitHub (`signin gh`, which workers need to open pull requests); do every one. Repeat until check says All set.
 5. Start. On the VM run `~/software-factory/quickstart.sh start <my email>` (an address with no `+`), then run the `ssh exe.dev share port` line it prints, here on this computer. Open the sign-in link it printed in a new tab in my Chrome and bring that tab to the front (passkeys only work in the front tab), then let me add my passkey and press **Continue with passkey**: a saved passkey alone doesn't sign me in.
 6. Front desk. On the VM run `~/software-factory/quickstart.sh agent`, then show me the Factory in my Chrome.
 ```
