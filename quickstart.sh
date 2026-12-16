@@ -48,17 +48,18 @@ cmd_install() {
     for tool in curl jq git gh; do command -v "$tool" >/dev/null || missing="$missing $tool"; done
     if [ -n "$missing" ]; then
         # shellcheck disable=SC2086 # one word per package
-        sudo apt-get update -q && sudo apt-get install -y -q $missing
+        { sudo apt-get update -q && sudo apt-get install -y -q $missing; } || fail "could not install$missing"
     fi
     if ! go_ok; then
         say "Installing Go $go_version in /usr/local/go"
         fetch "https://go.dev/dl/go$go_version.linux-$goarch.tar.gz" "$tmp/go.tar.gz"
-        sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "$tmp/go.tar.gz"
+        { sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "$tmp/go.tar.gz"; } || fail "could not install Go in /usr/local/go"
+        go_ok || fail "Go $go_version did not install"
     fi
     if ! node_ok; then
         say "Installing Node.js 24"
         fetch https://deb.nodesource.com/setup_24.x "$tmp/nodesource.sh"
-        sudo -E bash "$tmp/nodesource.sh" >/dev/null && sudo apt-get install -y -q nodejs
+        { sudo -E bash "$tmp/nodesource.sh" >/dev/null && sudo apt-get install -y -q nodejs; } || fail "could not install Node.js 24"
         node_ok || fail "Node.js 24 did not install"
     fi
     mkdir -p "$HOME/.local/bin"
@@ -163,6 +164,12 @@ cmd_start() {
     chmod 700 "$config"
     # Rewritten on every start, so it always matches this command; your own settings go in local.env, which stays.
     # GATE_PASSKEY_DEADLINE: people can add their first passkey without an admin's approval for a week from now.
+    generated='^(GATE_ADMINS|GATE_APPROVER_EMAIL|GATE_APPROVER_LOGIN|GATE_ORIGIN|GATE_RP_BASE_DOMAIN|GATE_FRONTDESK_URL|GATE_PASSKEY_DEADLINE|CARD_ROOT|FRONTDESK_ADMIN_LOGIN|FRONTDESK_STAFF_DOMAIN|FRONTDESK_PUBLIC_ORIGIN|FRONTDESK_GATE_ENV|FRONTDESK_GATE_PUBLIC_KEY_FILE|FRONTDESK_ADDR|HOST|PORT|FACTORY_GATE_URL|FACTORY_PUBLIC_ORIGIN)='
+    if [ -f "$config/factory.env" ] && grep -Evq "$generated|^[[:space:]]*(#|$)" "$config/factory.env"; then
+        # settings someone added by hand move to local.env, once, so the rewrite below keeps them
+        (umask 077 && grep -Ev "$generated|^[[:space:]]*(#|$)" "$config/factory.env" >>"$config/local.env")
+        say "Moved your own settings from factory.env to $config/local.env"
+    fi
     rm -f "$config/factory.env"
     (
         umask 077
