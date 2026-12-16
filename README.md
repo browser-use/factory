@@ -36,7 +36,7 @@ If your terminal agent runs on a VM or server with no screen, the `chrome://insp
 ```sh
 command -v google-chrome || { curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt-get install -y ./google-chrome-stable_current_amd64.deb; }   # Debian or Ubuntu on x86-64
 sudo loginctl enable-linger "$(id -un)"   # keeps Chrome running after you log out
-systemd-run --user --unit=factory-chrome google-chrome --headless=new --no-sandbox --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir="$HOME/.factory-chrome" about:blank
+systemd-run --user --unit=factory-chrome google-chrome --headless=new --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir="$HOME/.factory-chrome" about:blank
 claude mcp add --scope user ui_harness -e BU_CDP_URL=http://127.0.0.1:9222 -- ~/.local/bin/ui-harness mcp   # or: codex mcp add ui_harness --env BU_CDP_URL=http://127.0.0.1:9222 -- ~/.local/bin/ui-harness mcp
 ```
 
