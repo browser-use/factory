@@ -28,7 +28,7 @@ const (
 	linkPage       = "/auth/gate?signin=link" // where the Factory tells people to ask for a link when Google is off
 )
 
-var linkFailed = rejection{http.StatusUnauthorized, "sign-in link failed"}
+var linkFailed = rejection{http.StatusUnauthorized, "sign-in link used, expired or not valid; for a new one run ~/software-factory/quickstart.sh link <your email> on your Factory VM"}
 
 type linkClaims struct {
 	Email string `json:"email"`
