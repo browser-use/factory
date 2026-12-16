@@ -305,6 +305,8 @@ cmd_signin() {
         fail "Claude Code did not sign in; run $qs signin claude again for a new link"
     fi
     case $tool in claude) ! claude_ok ;; codex) ! codex_ok ;; gh) ! gh_ok ;; esac || {
+        # git over HTTPS uses gh's sign-in, which a sign-in made before this script may not have set up
+        [ "$tool" != gh ] || gh auth setup-git
         say "$tool is already signed in"
         return
     }
