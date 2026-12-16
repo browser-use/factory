@@ -344,7 +344,7 @@ cmd_signin() {
         $0 ~ ready { found = 1; exit }
         END { exit !found }' <>"$out" || {
         systemctl --user stop "$unit" 2>/dev/null || true
-        rm -f "$out"
+        rm -f "$out" "$dir/$tool.in"
         fail "$tool printed no sign-in link or code"
     }
     rm -f "$out"
