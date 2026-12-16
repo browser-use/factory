@@ -182,16 +182,19 @@ func openLocal(ctx context.Context, state string, admins map[string]bool) (forwa
 	var key ed25519.PrivateKey
 	db := newMemory()
 	if state != "" {
-		if err := openStateDir(state); err != nil {
+		lock, err := openStateDir(state)
+		if err != nil {
 			return nil, nil, err
 		}
-		var err error
 		if key, err = loadSigningKey(state); err != nil {
+			_ = lock.Close()
 			return nil, nil, err
 		}
 		if db, err = loadMemory(state, time.Now()); err != nil {
+			_ = lock.Close()
 			return nil, nil, err
 		}
+		db.lock = lock
 	}
 	signer, err := newLocalSigner(key)
 	if err != nil {

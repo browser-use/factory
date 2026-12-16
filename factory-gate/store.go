@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -157,7 +158,8 @@ func replace(item row, value any, expires time.Time) (change, error) {
 type memory struct {
 	mu   sync.RWMutex
 	rows map[key]row
-	path string // the file every change is saved to (localstate.go); empty keeps the rows in memory only
+	path string   // the file every change is saved to (localstate.go); empty keeps the rows in memory only
+	lock *os.File // holds the state directory's lock while the store is in use
 }
 
 func newMemory() *memory { return &memory{rows: make(map[key]row)} }

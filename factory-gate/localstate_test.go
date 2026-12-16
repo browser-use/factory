@@ -33,6 +33,7 @@ func TestLocalStateSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	db.(*memory).lock.Close() // the first gate exits
 	again, db2, err := openLocal(ctx, dir, admins)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +65,10 @@ func TestLocalStateSurvivesRestart(t *testing.T) {
 func TestLocalStateRefusesReadableFiles(t *testing.T) {
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "state")
-	if _, _, err := openLocal(ctx, dir, nil); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSigningKey(dir); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(filepath.Join(dir, signingKeyFile), 0o644); err != nil {
@@ -72,6 +76,26 @@ func TestLocalStateRefusesReadableFiles(t *testing.T) {
 	}
 	if _, _, err := openLocal(ctx, dir, nil); err == nil || !strings.Contains(err.Error(), "chmod 600") {
 		t.Fatalf("a readable signing key was accepted: %v", err)
+	}
+	if err := os.Chmod(filepath.Join(dir, signingKeyFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// a second link to the key (or the store), or a symlink in place of either, is refused
+	if err := os.Link(filepath.Join(dir, signingKeyFile), filepath.Join(t.TempDir(), "copy")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSigningKey(dir); err == nil {
+		t.Fatal("a hard-linked signing key was accepted")
+	}
+	other := filepath.Join(t.TempDir(), "store.json")
+	if err := os.WriteFile(other, []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(dir, storeFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadMemory(dir, time.Now()); err == nil {
+		t.Fatal("a symlinked store was accepted")
 	}
 	open := filepath.Join(t.TempDir(), "open")
 	if err := os.Mkdir(open, 0o755); err != nil {
@@ -103,6 +127,24 @@ func TestLocalStateFailedSaveChangesNothing(t *testing.T) {
 	if item, _ := db.get(ctx, key{"x", "y"}); item.version != "" {
 		t.Fatal("an unsaved change is visible")
 	}
+}
+
+func TestOneGatePerStateDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	lock, err := openStateDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// flock is per open file description, so a second open in this process stands in for a second gate
+	if _, err := openStateDir(dir); err == nil || !strings.Contains(err.Error(), "another factory-gate") {
+		t.Fatalf("a second gate got the state directory: %v", err)
+	}
+	lock.Close()
+	again, err := openStateDir(dir)
+	if err != nil {
+		t.Fatalf("the directory stayed locked after the first gate exited: %v", err)
+	}
+	again.Close()
 }
 
 func TestMemoryOnlyGateKeepsNothing(t *testing.T) {
