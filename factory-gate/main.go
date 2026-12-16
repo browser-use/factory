@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"flag"
@@ -26,14 +27,19 @@ import (
 
 func main() {
 	listen := flag.String("listen", "", "run a local HTTP server with an in-memory store")
+	state := flag.String("state", "", "with -listen, keep the store and signing key in this directory so they survive a restart")
 	flag.Parse()
-	if err := run(*listen); err != nil {
+	if *state != "" && *listen == "" {
+		slog.Error("factory-gate stopped", "error", "-state needs -listen")
+		os.Exit(2)
+	}
+	if err := run(*listen, *state); err != nil {
 		slog.Error("factory-gate stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen string) error {
+func run(listen, state string) error {
 	cfg, err := readConfig(listen != "")
 	if err != nil {
 		return err
@@ -82,19 +88,8 @@ func run(listen string) error {
 		return errors.New("gate Front desk token must be distinct from the Google secret")
 	}
 	if listen != "" {
-		signer, err = newLocalSigner()
-		if err != nil {
+		if signer, db, err = openLocal(ctx, state, cfg.admins); err != nil {
 			return err
-		}
-		db = newMemory()
-		for email := range cfg.admins {
-			update, err := write(accountKey(email), makeAccount(email, email, "local bootstrap", time.Now().UTC()), time.Time{})
-			if err != nil {
-				return err
-			}
-			if err := db.apply(ctx, update); err != nil {
-				return err
-			}
 		}
 	}
 	provider := newGoogle(ctx, cfg, &http.Client{Timeout: 10 * time.Second})
@@ -179,4 +174,44 @@ func validLambdaEvent(event *events.LambdaFunctionURLRequest) bool {
 	}
 	_, err := io.Copy(io.Discard, base64.NewDecoder(base64.StdEncoding, strings.NewReader(event.Body)))
 	return err == nil
+}
+
+// openLocal makes a local gate's signer and store, kept in the state directory when one is given, and adds each admin
+// who has no account yet as active staff.
+func openLocal(ctx context.Context, state string, admins map[string]bool) (forwardSigner, store, error) {
+	var key ed25519.PrivateKey
+	db := newMemory()
+	if state != "" {
+		if err := openStateDir(state); err != nil {
+			return nil, nil, err
+		}
+		var err error
+		if key, err = loadSigningKey(state); err != nil {
+			return nil, nil, err
+		}
+		if db, err = loadMemory(state, time.Now()); err != nil {
+			return nil, nil, err
+		}
+	}
+	signer, err := newLocalSigner(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	for email := range admins {
+		existing, err := db.get(ctx, accountKey(email))
+		if err != nil {
+			return nil, nil, err
+		}
+		if existing.version != "" {
+			continue // keeps their passkeys; an admin removed from staff stays removed
+		}
+		update, err := write(accountKey(email), makeAccount(email, email, "local bootstrap", time.Now().UTC()), time.Time{})
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := db.apply(ctx, update); err != nil {
+			return nil, nil, err
+		}
+	}
+	return signer, db, nil
 }

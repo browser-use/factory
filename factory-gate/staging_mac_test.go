@@ -53,7 +53,7 @@ func TestStagingTestMacMayTalkWithoutAnswerKey(t *testing.T) {
 }
 
 func TestForwardEnvelopeCarriesTalk(t *testing.T) {
-	signer, err := newLocalSigner()
+	signer, err := newLocalSigner(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

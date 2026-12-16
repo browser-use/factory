@@ -32,7 +32,7 @@ GATE_ADMINS=alice@example.com GATE_GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-example
   GATE_RP_BASE_DOMAIN=example.com GATE_ORIGIN=https://factory.example.com \
   GATE_FRONTDESK_URL="http://127.0.0.1:${FRONTDESK_PORT:-8420}" \
   GATE_PASSKEY_DEADLINE="$(date -u -d '+1 day' +%FT%TZ)" \
-  dist/factory-gate -listen "127.0.0.1:${GATE_PORT:-8430}"
+  dist/factory-gate -listen "127.0.0.1:${GATE_PORT:-8430}" -state "$HOME/.local/state/factory-gate"
 ```
 
 In a second terminal, pin the Gate's public signing key and start Front desk. Front desk creates its service key on first start and keeps its database at `~/.local/state/front-desk/tasks.db`.
@@ -66,7 +66,7 @@ CARD_ROOT="$PWD" dist/frontdesk-service ask --todo --title 'Quick-start card' qu
 dist/frontdesk-service cards
 ```
 
-If a port is taken, set `FRONTDESK_PORT`, `GATE_PORT`, or `WEB_PORT` to a free port before running these commands, using the same values in each terminal. Local Gate state and the signing key are lost on restart; rerun the Front desk step after restarting the Gate. Keep the Gate and Front desk listeners private, and put only the web app behind HTTPS at `GATE_ORIGIN` for browser sign-in and passkeys.
+If a port is taken, set `FRONTDESK_PORT`, `GATE_PORT`, or `WEB_PORT` to a free port before running these commands, using the same values in each terminal. The Gate keeps its passkeys, sessions and signing key in `~/.local/state/factory-gate` (private to your user), so a restart keeps everyone signed up and Front desk's pinned key valid. Keep the Gate and Front desk listeners private, and put only the web app behind HTTPS at `GATE_ORIGIN` for browser sign-in and passkeys.
 
 `dist/frontdesk-service` with no arguments lists its commands. See `jobs/frontdesk-service/README.md` for optional GitHub and other integrations and `factory-ui/README.md` for web settings. To run agents, add separate Linux VMs with the model provider credentials and only the repository access their tasks need.
 

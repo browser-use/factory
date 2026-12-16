@@ -50,7 +50,7 @@ func v1FixtureFor(t *testing.T, email string) (*fixture, *http.Cookie, ed25519.P
 	keys := &vercelKeys{now: time.Now, expires: time.Now().Add(time.Hour),
 		keys: []jose.JSONWebKey{{KeyID: "test", Key: &vercelKey.PublicKey}}}
 	f.gate.vercel, f.vercelToken = newVercelOIDC(testVercel, keys), vercel.validToken()
-	signer, err := newLocalSigner()
+	signer, err := newLocalSigner(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
