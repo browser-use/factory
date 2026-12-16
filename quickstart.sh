@@ -297,7 +297,7 @@ cmd_signin() {
         { systemctl --user is-active --quiet "$unit" && [ -p "$dir/claude.in" ]; } || fail "no Claude sign-in is waiting; run $qs signin claude first"
         IFS= read -r code || fail "pass the code on stdin: printf '%s\\n' '<code>' | $qs signin claude --code"
         # shellcheck disable=SC2016 # expanded by the inner sh
-        printf '%s\n' "$code" | timeout 10 sh -c 'cat >"$1"' sh "$dir/claude.in" || fail "could not hand the code to the sign-in"
+        printf '%s\n' "$code" | timeout 10 sh -c '[ -p "$1" ] && cat >"$1"' sh "$dir/claude.in" || fail "could not hand the code to the sign-in"
         i=0
         while systemctl --user is-active --quiet "$unit" && [ "$i" -lt 60 ]; do sleep 1 && i=$((i + 1)); done
         if claude_ok; then
@@ -315,8 +315,9 @@ cmd_signin() {
     }
     # without linger the user's services, this one included, stop when the ssh session ends
     [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || fail "first run: sudo loginctl enable-linger $(id -un)"
-    mkdir -p "$dir" && chmod 700 "$dir"
+    mkdir -p "$dir"
     { [ ! -L "$dir" ] && [ "$(stat -f -c %T "$dir")" = tmpfs ]; } || fail "$dir is not on tmpfs; sign in over ssh so systemd creates /run/user/$(id -u)"
+    chmod 700 "$dir"
     systemctl --user stop "$unit" 2>/dev/null || true
     systemctl --user reset-failed "$unit" 2>/dev/null || true
     rm -f "$dir/$tool.in" "$log"
