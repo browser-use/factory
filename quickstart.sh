@@ -279,7 +279,8 @@ cmd_agent() {
 # Claude finishes when its code arrives on stdin: printf '%s\n' "<code>" | quickstart.sh signin claude --code
 cmd_signin() {
     tool=${1:-}
-    dir=$HOME/.local/state/factory-signin
+    # the sign-in links and codes pass through memory only: the runtime dir is tmpfs
+    dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/factory-signin
     case $tool in
     claude) login='claude auth login --claudeai' ;;
     codex) login='codex login --device-auth' ;;
@@ -297,11 +298,10 @@ cmd_signin() {
         i=0
         while systemctl --user is-active --quiet "$unit" && [ "$i" -lt 60 ]; do sleep 1 && i=$((i + 1)); done
         if claude_ok; then
-            rm -f "$dir/claude.in" "$log"
+            rm -f "$dir/claude.in"
             say "Claude Code signed in. Next: $qs check"
             return
         fi
-        sed 's/\x1b\[[0-9;]*m//g' "$log" | tail -n 2 >&2
         fail "Claude Code did not sign in; run $qs signin claude again for a new link"
     fi
     case $tool in claude) ! claude_ok ;; codex) ! codex_ok ;; gh) ! gh_ok ;; esac || {
@@ -312,6 +312,7 @@ cmd_signin() {
     }
     # without linger the user's services, this one included, stop when the ssh session ends
     [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || fail "first run: sudo loginctl enable-linger $(id -un)"
+    [ -d "${dir%/*}" ] || fail "no runtime dir ${dir%/*}; sign in over ssh so systemd creates it"
     mkdir -p "$dir" && chmod 700 "$dir"
     systemctl --user stop "$unit" 2>/dev/null || true
     systemctl --user reset-failed "$unit" 2>/dev/null || true
@@ -331,10 +332,13 @@ cmd_signin() {
     until grep -q 'https://' "$log" || [ "$i" -ge 30 ]; do sleep 1 && i=$((i + 1)); done
     grep -q 'https://' "$log" || {
         cat "$log" >&2
+        rm -f "$log"
         fail "$tool printed no sign-in link"
     }
     sleep 1
     sed -e 's/\x1b\[[0-9;]*m//g' -e '/^[[:space:]]*$/d' -e '/Paste code here/d' "$log"
+    # shown once, then gone; the sign-in keeps writing to the unlinked file until it exits
+    rm -f "$log"
     case $tool in
     claude) say "Open the link, sign in with Claude Max, then pass the code it shows: printf '%s\\n' '<code>' | $qs signin claude --code" ;;
     *) say "Open the link and enter the code; it finishes on its own. Then: $qs check" ;;
