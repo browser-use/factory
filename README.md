@@ -40,7 +40,11 @@ systemd-run --user --unit=factory-chrome google-chrome --headless=new --no-sandb
 claude mcp add --scope user ui_harness -e BU_CDP_URL=http://127.0.0.1:9222 -- ~/.local/bin/ui-harness mcp   # or: codex mcp add ui_harness --env BU_CDP_URL=http://127.0.0.1:9222 -- ~/.local/bin/ui-harness mcp
 ```
 
-`systemctl --user stop factory-chrome` stops it. This Chrome asks for no **Allow**. You can't see this Chrome, so in the prompt below replace `Use the ui_harness browser tools in my Chrome for every web page` with `Use the ui_harness browser tools for every web page, but give me the link for each page where I sign in, pay or add a passkey, and I open it in my own browser`.
+`systemctl --user stop factory-chrome` stops it. This Chrome asks for no **Allow**. You can't see this Chrome, so add this line to the end of the prompt below:
+
+```text
+My Chrome is headless and I can't see it. Wherever a step says to open a page in my Chrome for me to sign up, sign in, pay, add a passkey or see the Factory, give me the link instead, and I open it in my own browser.
+```
 
 Then start a new `claude` or `codex` session, paste this, and click **Allow** each time Chrome asks (it asks again whenever the agent reconnects):
 
