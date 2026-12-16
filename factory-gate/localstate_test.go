@@ -162,6 +162,9 @@ func TestMemoryOnlyGateKeepsNothing(t *testing.T) {
 }
 
 func TestOpenLocalReleasesTheLockWhenSeedingFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
 	dir := filepath.Join(t.TempDir(), "state")
 	_, db, err := openLocal(t.Context(), dir, nil)
 	if err != nil {
