@@ -43,7 +43,7 @@ claude mcp add --scope user ui_harness -e BU_CDP_URL=http://127.0.0.1:9222 -- ~/
 `systemctl --user stop factory-chrome` stops it. This Chrome asks for no **Allow**. You can't see this Chrome, so add this line to the end of the prompt below:
 
 ```text
-My Chrome is headless and I can't see it. Wherever a step says to open a page in my Chrome for me to sign up, sign in, pay, add a passkey or see the Factory, give me the link instead, and I open it in my own browser. On those pages I do what the step asks myself: I enter the code you give me, change the setting, or pass you the code the page shows.
+My Chrome is headless and I can't see it. Wherever a step says to open a page in my Chrome for me to sign up, sign in, pay, add a passkey or see the Factory, give me the link instead, and I open it in a front tab of my own browser. On those pages I do what the step asks myself: I enter the code you give me, change the setting, or pass you the code the page shows.
 ```
 
 Then start a new `claude` or `codex` session, paste this, and click **Allow** each time Chrome asks (it asks again whenever the agent reconnects):
