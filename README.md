@@ -29,7 +29,7 @@ Before you start, on your own computer:
 
    On Windows, follow its [install guide](https://github.com/browser-use/ui-harness/blob/main/skills/ui-harness/references/install.md).
 
-Then start a new `claude` or `codex` session, paste this, and click **Allow** when Chrome asks:
+Then start a new `claude` or `codex` session, paste this, and click **Allow** each time Chrome asks (it asks again whenever the agent reconnects):
 
 ```text
 Set up factory (https://github.com/browser-use/factory) for me on an exe.dev VM. Use the ui_harness browser tools in my Chrome for every web page and your own shell for commands; report each step in one line. Never type a password, card number or 2FA code for me: passkeys, Touch ID and payment are mine to do.
@@ -38,7 +38,7 @@ Set up factory (https://github.com/browser-use/factory) for me on an exe.dev VM.
 2. VM. If `ssh exe.dev ls` fails, sign me up as the First-time signup section of https://raw.githubusercontent.com/boldsoftware/exe.dev/main/skill/SKILL.md says, without a terminal: make an SSH key with `ssh-keygen -t ed25519` if I have none, ask me for my email, run `printf '%s\n' '<my email>' | ssh exe.dev`, and ask me to click the link in the email exe.dev sends. Then run `ssh exe.dev billing activate --json` and give me its `url` (it works once, for 15 minutes) to open myself, choose Personal and pay. If `ssh exe.dev ls --json` already lists my Factory VM, use it; otherwise create one with `ssh exe.dev new --name=factory --json` (another name if that one is taken). Use its `ssh_dest` for every command below.
 3. Install. On the VM: `{ [ -d ~/software-factory ] || git clone -q https://github.com/browser-use/factory ~/software-factory; } && git -C ~/software-factory fetch -q origin && git -C ~/software-factory checkout -q 08c94694e38abae7326d4e51368c3a439bd1fc20 && ~/software-factory/quickstart.sh install`.
 4. Sign-ins. On the VM run `~/software-factory/quickstart.sh check` and run each FIX line's command there, in order. Each `signin` prints a link: open it in my Chrome and let me sign in with the matching account above. For Codex and GitHub, enter the code it printed on that page. For Claude, the page shows a code once I have signed in: pass it on the VM's stdin, never as an argument: `printf '%s\n' '<code>' | ssh <ssh_dest> '~/software-factory/quickstart.sh signin claude --code'`. If ChatGPT says device code sign-in is off, turn it on in its Security settings. Repeat until check says All set.
-5. Start. On the VM run `~/software-factory/quickstart.sh start <my email>` (an address with no `+`), then run the `ssh exe.dev share port` line it prints, here on this computer. Open the sign-in link it printed in my Chrome and let me add my passkey.
+5. Start. On the VM run `~/software-factory/quickstart.sh start <my email>` (an address with no `+`), then run the `ssh exe.dev share port` line it prints, here on this computer. Open the sign-in link it printed in a new tab in my Chrome and bring that tab to the front (passkeys only work in the front tab), then let me add my passkey and press **Continue with passkey**: a saved passkey alone doesn't sign me in.
 6. Front desk. On the VM run `~/software-factory/quickstart.sh agent`, then show me the Factory in my Chrome.
 ```
 
