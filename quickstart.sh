@@ -279,19 +279,19 @@ cmd_agent() {
 # Claude finishes when its code arrives on stdin: printf '%s\n' "<code>" | quickstart.sh signin claude --code
 cmd_signin() {
     tool=${1:-}
-    # the sign-in links and codes pass through memory only: /run/user/<uid> is tmpfs
+    # the sign-in links and codes only pass through pipes, never a file
     dir=/run/user/$(id -u)/factory-signin
     # earlier versions kept them in a log on disk
     rm -rf "$HOME/.local/state/factory-signin"
     case $tool in
     claude) login='claude auth login --claudeai' ready='https://' ;;
     # codex prints its code after the link, gh before it
-    codex) login='codex login --device-auth' ready='[A-Z0-9]{4}-[A-Z0-9]{4,}' ;;
+    codex) login='codex login --device-auth' ready='[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]-[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]' ;;
     gh) login='gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git' ready='https://' ;;
     *) fail "usage: $qs signin claude|codex|gh" ;;
     esac
     unit=factory-signin-$tool
-    log=$dir/$tool.log
+    out=$dir/$tool.out
     if [ "${2:-}" = --code ]; then
         [ "$tool" = claude ] || fail "only claude takes a code; $tool finishes on its own once you approve in the browser"
         { systemctl --user is-active --quiet "$unit" && [ -p "$dir/claude.in" ]; } || fail "no Claude sign-in is waiting; run $qs signin claude first"
@@ -316,33 +316,38 @@ cmd_signin() {
     # without linger the user's services, this one included, stop when the ssh session ends
     [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || fail "first run: sudo loginctl enable-linger $(id -un)"
     mkdir -p "$dir"
-    { [ ! -L "$dir" ] && [ "$(stat -f -c %T "$dir")" = tmpfs ]; } || fail "$dir is not on tmpfs; sign in over ssh so systemd creates /run/user/$(id -u)"
+    [ ! -L "$dir" ] || fail "$dir is a symlink"
     chmod 700 "$dir"
     systemctl --user stop "$unit" 2>/dev/null || true
     systemctl --user reset-failed "$unit" 2>/dev/null || true
-    rm -f "$dir/$tool.in" "$log"
-    (umask 077 && : >"$log")
+    rm -f "$dir/$tool.in" "$out"
+    mkfifo -m 600 "$out"
     input=/dev/null
     if [ "$tool" = claude ]; then
         mkfifo -m 600 "$dir/claude.in"
         input=$dir/claude.in
     fi
-    # read-write, so opening the FIFO doesn't wait for a writer; the link is good for 15 minutes
+    # both FIFOs open read-write, so neither open waits and the sign-in never gets SIGPIPE once this script
+    # stops reading. Only the first 4 KiB reaches the output pipe: the least any Linux pipe holds, so the
+    # sign-in never blocks, and far more than the link and code need. dd passes each byte on at once, and the
+    # echo ends a last line that has no newline.
+    # The link is good for 15 minutes.
     # shellcheck disable=SC2016 # expanded by the inner sh
     systemd-run --user --quiet --collect --unit "$unit" -p RuntimeMaxSec=900 \
         --setenv=PATH="$PATH" --setenv=HOME="$HOME" --setenv=NO_COLOR=1 \
-        sh -c 'exec <>"$1" >>"$2" 2>&1; eval "$3"' sh "$input" "$log" "$login"
-    i=0
-    until grep -Eq "$ready" "$log" || [ "$i" -ge 30 ]; do sleep 1 && i=$((i + 1)); done
-    grep -Eq "$ready" "$log" || {
-        cat "$log" >&2
-        rm -f "$log"
+        sh -c 'exec <>"$1" 3<>"$2"; { eval "$3"; echo; } 2>&1 | { dd bs=1 count=4096 status=none >&3; cat >/dev/null; }' \
+        sh "$input" "$out" "$login"
+    # show the output up to the line the person needs: the link, or Codex's code after it
+    # shellcheck disable=SC2016 # awk code
+    timeout 30 awk -v ready="$ready" '{ gsub(/\033\[[0-9;]*m/, "") }
+        /[^[:space:]]/ && !/Paste code here/ { print; fflush() }
+        $0 ~ ready { found = 1; exit }
+        END { exit !found }' <>"$out" || {
+        systemctl --user stop "$unit" 2>/dev/null || true
+        rm -f "$out" "$dir/$tool.in"
         fail "$tool printed no sign-in link or code"
     }
-    sleep 1
-    sed -e 's/\x1b\[[0-9;]*m//g' -e '/^[[:space:]]*$/d' -e '/Paste code here/d' "$log"
-    # shown once, then gone; the sign-in keeps writing to the unlinked file until it exits
-    rm -f "$log"
+    rm -f "$out"
     case $tool in
     claude) say "Open the link, sign in with Claude Max, then pass the code it shows: printf '%s\\n' '<code>' | $qs signin claude --code" ;;
     *) say "Open the link and enter the code; it finishes on its own. Then: $qs check" ;;
