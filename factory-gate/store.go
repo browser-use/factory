@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -157,6 +158,8 @@ func replace(item row, value any, expires time.Time) (change, error) {
 type memory struct {
 	mu   sync.RWMutex
 	rows map[key]row
+	path string   // the file every change is saved to (localstate.go); empty keeps the rows in memory only
+	lock *os.File // holds the state directory's lock while the store is in use
 }
 
 func newMemory() *memory { return &memory{rows: make(map[key]row)} }
@@ -193,13 +196,12 @@ func (db *memory) apply(_ context.Context, changes ...change) error {
 			return errConflict
 		}
 	}
-	for _, update := range changes {
-		if update.remove {
-			delete(db.rows, update.key)
-		}
-		if update.put != nil {
-			db.rows[update.key] = *update.put
+	rows := db.next(changes)
+	if db.path != "" {
+		if err := db.save(rows, time.Now()); err != nil {
+			return err
 		}
 	}
+	db.rows = rows
 	return nil
 }

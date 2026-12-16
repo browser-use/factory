@@ -72,12 +72,15 @@ type localSigner struct {
 	public forwardPublicKey
 }
 
-func newLocalSigner() (*localSigner, error) {
-	publicKey, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
+// newLocalSigner signs with key, or with a new key that lasts until the process exits when key is nil.
+func newLocalSigner(key ed25519.PrivateKey) (*localSigner, error) {
+	if key == nil {
+		var err error
+		if _, key, err = ed25519.GenerateKey(rand.Reader); err != nil {
+			return nil, err
+		}
 	}
-	der, err := x509.MarshalPKIXPublicKey(publicKey)
+	der, err := x509.MarshalPKIXPublicKey(key.Public())
 	if err != nil {
 		return nil, err
 	}

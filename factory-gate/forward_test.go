@@ -21,7 +21,7 @@ import (
 func newForwardFixture(testContext *testing.T) *fixture {
 	testContext.Helper()
 	fixture := newFixture(testContext)
-	signer, err := newLocalSigner()
+	signer, err := newLocalSigner(nil)
 	if err != nil {
 		fixture.Fatal(err)
 	}

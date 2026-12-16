@@ -9,7 +9,7 @@ import (
 
 func TestPromiseRequestBoundary(t *testing.T) {
 	t.Log(promiseRequestBoundary)
-	signer, err := newLocalSigner()
+	signer, err := newLocalSigner(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
