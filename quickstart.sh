@@ -279,8 +279,10 @@ cmd_agent() {
 # Claude finishes when its code arrives on stdin: printf '%s\n' "<code>" | quickstart.sh signin claude --code
 cmd_signin() {
     tool=${1:-}
-    # the sign-in links and codes pass through memory only: the runtime dir is tmpfs
-    dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/factory-signin
+    # the sign-in links and codes pass through memory only: /run/user/<uid> is tmpfs
+    dir=/run/user/$(id -u)/factory-signin
+    # earlier versions kept them in a log on disk
+    rm -rf "$HOME/.local/state/factory-signin"
     case $tool in
     claude) login='claude auth login --claudeai' ;;
     codex) login='codex login --device-auth' ;;
@@ -291,7 +293,7 @@ cmd_signin() {
     log=$dir/$tool.log
     if [ "${2:-}" = --code ]; then
         [ "$tool" = claude ] || fail "only claude takes a code; $tool finishes on its own once you approve in the browser"
-        systemctl --user is-active --quiet "$unit" || fail "no Claude sign-in is waiting; run $qs signin claude first"
+        { systemctl --user is-active --quiet "$unit" && [ -p "$dir/claude.in" ]; } || fail "no Claude sign-in is waiting; run $qs signin claude first"
         IFS= read -r code || fail "pass the code on stdin: printf '%s\\n' '<code>' | $qs signin claude --code"
         # shellcheck disable=SC2016 # expanded by the inner sh
         printf '%s\n' "$code" | timeout 10 sh -c 'cat >"$1"' sh "$dir/claude.in" || fail "could not hand the code to the sign-in"
@@ -312,7 +314,7 @@ cmd_signin() {
     }
     # without linger the user's services, this one included, stop when the ssh session ends
     [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || fail "first run: sudo loginctl enable-linger $(id -un)"
-    [ -d "${dir%/*}" ] || fail "no runtime dir ${dir%/*}; sign in over ssh so systemd creates it"
+    [ "$(stat -f -c %T "${dir%/*}" 2>/dev/null)" = tmpfs ] || fail "${dir%/*} is not a tmpfs runtime dir; sign in over ssh so systemd creates it"
     mkdir -p "$dir" && chmod 700 "$dir"
     systemctl --user stop "$unit" 2>/dev/null || true
     systemctl --user reset-failed "$unit" 2>/dev/null || true
@@ -335,7 +337,9 @@ cmd_signin() {
         rm -f "$log"
         fail "$tool printed no sign-in link"
     }
-    sleep 1
+    # the code can follow the link: wait until the output stops growing
+    n=-1 i=0
+    while [ "$(wc -c <"$log")" != "$n" ] && [ "$i" -lt 10 ]; do n=$(wc -c <"$log") && sleep 2 && i=$((i + 1)); done
     sed -e 's/\x1b\[[0-9;]*m//g' -e '/^[[:space:]]*$/d' -e '/Paste code here/d' "$log"
     # shown once, then gone; the sign-in keeps writing to the unlinked file until it exits
     rm -f "$log"
