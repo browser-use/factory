@@ -12,7 +12,7 @@ node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)
 # bun runs the channel that brings web-app messages to Front desk (jobs/frontdesk-channel)
 bun_version=1.4.5
 if ! command -v bun >/dev/null; then
-    npm install --global --prefix "$HOME/.local" --no-audit --ignore-scripts "bun@$bun_version"  # its binary needs no install script
+    npm install --global --prefix "$HOME/.local" --no-audit --allow-scripts=bun "bun@$bun_version"
     case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
     *) printf 'Installed bun %s in %s/.local/bin: add that folder to PATH in your shell profile\n' "$bun_version" "$HOME" ;;
