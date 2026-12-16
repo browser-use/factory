@@ -7,13 +7,29 @@ factory is a team of Claude Code and Codex agents that builds, reviews and ships
 
 ## Quick Start
 
-Paste this into Claude Code or Codex on a Linux machine:
+factory runs on an [exe.dev](https://exe.dev) VM and needs four accounts, about $215 a month:
+
+| Account | Plan | Price | For |
+|---|---|---|---|
+| [exe.dev](https://exe.dev) | Personal | $15/mo plus usage; 7-day trial | The VM, and its HTTPS address |
+| [ChatGPT](https://chatgpt.com/pricing) | Pro | $100/mo | Codex: reviews and computer use |
+| [Claude](https://claude.com/pricing) | Max | $100/mo | Claude Code with Opus: the workers |
+| [GitHub](https://github.com) | Free | $0 | Your code and pull requests |
+
+Paste this into the Codex app on your Mac or PC:
 
 ```text
-Set up factory: clone https://github.com/browser-use/factory into ~/software-factory, install Go 1.27.4 or later and Node.js 24 with npm if they're missing, and run ./setup.sh. Ask me for my Google OAuth client ID, my admin email, and the HTTPS address that forwards to the web app (a reverse proxy with a certificate), and ask me to save the client secret in ~/.config/factory/google-client-secret myself, without pasting it here. Then start the Gate, Front desk and the web app as background services with my values, following "Real sign-in" in skills/factory/references/install.md, and tell me the Google redirect URI to register. Check that the web app answers 200 and that its Google sign-in sends me to accounts.google.com with my client ID, create a test task and card, and show me the card list.
+Set up factory (https://github.com/browser-use/factory) for me on an exe.dev VM. Use my browser for accounts and sign-ins, a Terminal window on this computer for anything that asks me to type or paste, and your own shell for the rest; report each step in one line.
+
+1. Accounts. For each of these, use my account and plan if I already have one; otherwise open its signup in my browser, fill in what you can, and stop at the payment page so I pay myself. Never type a password or card number for me. exe.dev Personal ($15/month), ChatGPT Pro ($100/month), Claude Max ($100/month), GitHub (free).
+2. VM. If `ssh exe.dev ls` fails, run `ssh exe.dev` in the Terminal window and follow its prompts to register this computer's SSH key (https://exe.dev/docs/api.md). Create the VM with `ssh exe.dev new --name=factory --json` (another name if that one is taken), and use its `ssh_dest` for every command below.
+3. Install. On the VM: `git clone https://github.com/browser-use/factory ~/software-factory && ~/software-factory/quickstart.sh install`.
+4. Sign-ins. On the VM run `~/software-factory/quickstart.sh check`. Run each FIX line's command on the VM; run a sign-in in the Terminal window over `ssh -t <ssh_dest>`, open the link it prints in my browser, finish it with the matching account above, and paste back any code it asks for. Repeat until it says All set.
+5. Start. On the VM run `~/software-factory/quickstart.sh start <my email>`. Open the sign-in link it prints in my browser and let me add my passkey. If the page doesn't load, run the `ssh exe.dev share port` line it printed, on this computer.
+6. Front desk. On the VM run `~/software-factory/quickstart.sh agent`, then show me the Factory in my browser.
 ```
 
-Full steps: [install guide](skills/factory/references/install.md).
+Every step can be run again. Doing it by hand: [install guide](skills/factory/references/install.md).
 
 ## How it works
 
@@ -28,7 +44,7 @@ Full steps: [install guide](skills/factory/references/install.md).
 |---|---|---|---|---|
 | Works with | Claude Code and Codex | Devin's own agent | Codex | Claude Code |
 | Where agents run | Your own Linux VMs | Devin's cloud machines; dedicated VPC or your infrastructure on Enterprise | A cloud VM per task | Your machine (`claude --bg`), or Anthropic's cloud with `--cloud` |
-| How people approve | Cards in a web app, signed in with Google and a passkey | Devin web app, Slack buttons for some requests, GitHub reviews | Review the diff, then open a pull request | Answer permission prompts in agent view |
+| How people approve | Cards in a web app, signed in with a passkey | Devin web app, Slack buttons for some requests, GitHub reviews | Review the diff, then open a pull request | Answer permission prompts in agent view |
 | Learns skills nightly | Yes, once workers run: a nightly task can turn session notes into skill edits, proposed as a pull request for review | Daily memory consolidation ("Dreaming") | Opt-in local memories; AGENTS.md you write | Auto memory per project; CLAUDE.md you write |
 | Open source | Yes, MIT | No | CLI yes (Apache-2.0), cloud service no | No |
 

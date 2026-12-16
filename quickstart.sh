@@ -1,0 +1,238 @@
+#!/bin/sh
+# Sets up and runs the Factory on an exe.dev VM, one step at a time; every step can be run again.
+#   ./quickstart.sh install          install the missing tools and build (needs sudo)
+#   ./quickstart.sh check            check every prerequisite; prints the command that fixes each one missing
+#   ./quickstart.sh start <email>    start the Gate, Front desk and the web app as services, with <email> as the admin
+#   ./quickstart.sh agent            start the Front desk agent (Claude Code) that people talk to
+#   ./quickstart.sh link <email>     print a one-time sign-in link for <email>
+set -eu
+
+root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+vm=${FACTORY_VM:-$(hostname)}
+origin=${FACTORY_ORIGIN:-https://$vm.exe.xyz}
+host=${origin#https://}
+web_port=${WEB_PORT:-8000} # the port exe.dev's proxy serves at https://<vm>.exe.xyz by default
+gate_port=${GATE_PORT:-8430}
+frontdesk_port=${FRONTDESK_PORT:-8420}
+state=$HOME/.local/state/factory-gate
+config=$HOME/.config/factory
+units=$HOME/.config/systemd/user
+go_version=1.27.5
+bun_version=1.4.5
+export PATH="$HOME/.local/bin:/usr/local/go/bin:$PATH"
+
+say() { printf '%s\n' "$*"; }
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+version_at_least() { # version_at_least <have> <want>
+    [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]
+}
+
+go_ok() { command -v go >/dev/null && version_at_least "$(go env GOVERSION | sed 's/^go//')" 1.27.4; }
+node_ok() { command -v node >/dev/null && command -v npm >/dev/null && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)'; }
+
+cmd_install() {
+    arch=$(uname -m)
+    case $arch in x86_64) goarch=amd64 ;; aarch64) goarch=arm64 ;; *) fail "unsupported machine type $arch" ;; esac
+    missing=""
+    for tool in curl jq git gh; do command -v "$tool" >/dev/null || missing="$missing $tool"; done
+    if [ -n "$missing" ]; then
+        # shellcheck disable=SC2086 # one word per tool
+        sudo apt-get update -q && sudo apt-get install -y -q $missing
+    fi
+    if ! go_ok; then
+        say "Installing Go $go_version in /usr/local/go"
+        curl -fsSL "https://go.dev/dl/go$go_version.linux-$goarch.tar.gz" -o "/tmp/go$go_version.tar.gz"
+        sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "/tmp/go$go_version.tar.gz" && rm "/tmp/go$go_version.tar.gz"
+    fi
+    if ! node_ok; then
+        say "Installing Node.js 24"
+        curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - >/dev/null && sudo apt-get install -y -q nodejs
+    fi
+    mkdir -p "$HOME/.local/bin"
+    command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash
+    command -v codex >/dev/null || npm install --global --prefix "$HOME/.local" --no-audit --no-fund @openai/codex
+    command -v bun >/dev/null || npm install --global --prefix "$HOME/.local" --no-audit --no-fund --allow-scripts=bun "bun@$bun_version"
+    # shellcheck disable=SC2016 # expanded when the profile runs
+    line='export PATH="$HOME/.local/bin:/usr/local/go/bin:$PATH"'
+    grep -qxF "$line" "$HOME/.profile" 2>/dev/null || printf '%s\n' "$line" >>"$HOME/.profile"
+    "$root/setup.sh"
+    say "Installed. Next: ./quickstart.sh check"
+}
+
+# check: one line per prerequisite, with the command that fixes it
+problems=0
+ok() { printf '  ok    %s\n' "$1"; }
+fix() {
+    printf '  FIX   %s\n        %s\n' "$1" "$2"
+    problems=$((problems + 1))
+}
+
+cmd_check() {
+    say "Tools"
+    if go_ok; then ok "Go $(go env GOVERSION)"; else fix "Go 1.27.4 or later" "./quickstart.sh install"; fi
+    if node_ok; then ok "Node.js $(node --version)"; else fix "Node.js 24 or later with npm" "./quickstart.sh install"; fi
+    for tool in bun curl jq git gh claude codex; do
+        if command -v "$tool" >/dev/null; then ok "$tool"; else fix "$tool" "./quickstart.sh install"; fi
+    done
+    if [ -x "$root/dist/factory-gate" ] && [ -x "$root/dist/frontdesk-service" ] && [ -f "$root/factory-ui/.output/server/index.mjs" ]; then
+        ok "built"
+    else
+        fix "build" "./setup.sh"
+    fi
+    say "Sign-ins (each prints a link or code to open in your browser)"
+    if command -v claude >/dev/null && claude auth status 2>/dev/null | jq -e .loggedIn >/dev/null; then
+        ok "Claude Code signed in"
+    else
+        fix "Claude Code: sign in with your Claude Max account" "claude auth login"
+    fi
+    if command -v codex >/dev/null && codex login status >/dev/null 2>&1; then
+        ok "Codex signed in"
+    else
+        fix "Codex: sign in with your ChatGPT account" "codex login --device-auth"
+    fi
+    if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+        ok "GitHub CLI signed in"
+    else
+        fix "GitHub CLI" "gh auth login --hostname github.com --git-protocol https --web"
+    fi
+    say "This VM"
+    if getent hosts "$host" >/dev/null; then
+        ok "web address $origin"
+    else
+        fix "web address $origin does not resolve: run this on an exe.dev VM, or set FACTORY_ORIGIN" "export FACTORY_ORIGIN=https://<your-vm>.exe.xyz"
+    fi
+    if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ]; then
+        ok "services keep running after you log out"
+    else
+        fix "services stop when you log out" "sudo loginctl enable-linger $(id -un)"
+    fi
+    if [ "$problems" -eq 0 ]; then
+        say "All set. Next: ./quickstart.sh start <your email>"
+    else
+        say "$problems to fix; run ./quickstart.sh check again after."
+        return 1
+    fi
+}
+
+write_unit() { # write_unit <name> <description> <command> [After=]
+    cat >"$units/$1.service" <<EOF
+[Unit]
+Description=$2
+${4:+After=$4.service}
+
+[Service]
+EnvironmentFile=$config/factory.env
+Environment=PATH=$HOME/.local/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=$root
+ExecStart=$3
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+}
+
+cmd_start() {
+    email=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
+    case $email in *@*.*) ;; *) fail "usage: ./quickstart.sh start <your email>" ;; esac
+    [ -x "$root/dist/factory-gate" ] || fail "build first: ./setup.sh"
+    login=${email%@*}
+    domain=${email#*@}
+    mkdir -p "$config" "$units" "$HOME/.config/frontdesk-service"
+    chmod 700 "$config"
+    if [ ! -f "$config/factory.env" ] || ! grep -qx "GATE_ADMINS=$email" "$config/factory.env"; then
+        umask 077
+        cat >"$config/factory.env" <<EOF
+GATE_ADMINS=$email
+GATE_APPROVER_EMAIL=$email
+GATE_APPROVER_LOGIN=$login
+GATE_ORIGIN=$origin
+GATE_RP_BASE_DOMAIN=$host
+GATE_FRONTDESK_URL=http://127.0.0.1:$frontdesk_port
+GATE_PASSKEY_DEADLINE=$(date -u -d '+7 days' +%FT%TZ)
+CARD_ROOT=$root
+FRONTDESK_ADMIN_LOGIN=$login
+FRONTDESK_STAFF_DOMAIN=$domain
+FRONTDESK_PUBLIC_ORIGIN=$origin
+FRONTDESK_GATE_ENV=production
+FRONTDESK_GATE_PUBLIC_KEY_FILE=$HOME/.config/frontdesk-service/gate-public-key
+FRONTDESK_ADDR=127.0.0.1:$frontdesk_port
+HOST=0.0.0.0
+PORT=$web_port
+FACTORY_GATE_URL=http://127.0.0.1:$gate_port
+FACTORY_PUBLIC_ORIGIN=$origin
+EOF
+        umask 022
+    fi
+    write_unit factory-gate "Factory Gate (sign-in and approvals)" \
+        "$root/dist/factory-gate -listen 127.0.0.1:$gate_port -state $state"
+    write_unit factory-frontdesk "Factory Front desk" "$root/dist/frontdesk-service serve" factory-gate
+    write_unit factory-web "Factory web app" "$(command -v node) $root/factory-ui/.output/server/index.mjs" factory-frontdesk
+    systemctl --user daemon-reload
+    systemctl --user enable --now factory-gate >/dev/null 2>&1
+    systemctl --user restart factory-gate
+    key=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        key=$(curl -fsS "http://127.0.0.1:$gate_port/api/gate/public-key" 2>/dev/null | jq -er .public_key) && break
+        sleep 1
+    done
+    [ -n "$key" ] || fail "the Gate did not start: journalctl --user -u factory-gate -n 50"
+    printf '%s\n' "$key" >"$HOME/.config/frontdesk-service/gate-public-key"
+    systemctl --user enable --now factory-frontdesk factory-web >/dev/null 2>&1
+    systemctl --user restart factory-frontdesk factory-web
+    ln -sfn "$root/dist/frontdesk-service" "$HOME/.local/bin/frontdesk-service"
+    code=000
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$web_port/auth/gate") && [ "$code" = 200 ] && break
+        sleep 1
+    done
+    [ "$code" = 200 ] || fail "the web app did not answer: journalctl --user -u factory-web -n 50"
+    say "Running: the Gate, Front desk and the web app (systemctl --user status 'factory-*')."
+    say "The Factory is at $origin. On the computer you use to reach exe.dev, if that address doesn't open, run:"
+    say "  ssh exe.dev share port $vm $web_port"
+    say "Your one-time sign-in link (15 minutes; it leads to adding your passkey):"
+    cmd_link "$email"
+}
+
+cmd_link() {
+    [ -n "${1:-}" ] || fail "usage: ./quickstart.sh link <email>"
+    "$root/dist/factory-gate" -state "$state" -mint-link "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+}
+
+cmd_agent() {
+    command -v claude >/dev/null || fail "install Claude Code first: ./quickstart.sh install"
+    claude auth status 2>/dev/null | jq -e .loggedIn >/dev/null || fail "sign in to Claude Code first: claude auth login"
+    ln -sfn "$root" "$HOME/factory-live"
+    mkdir -p "$root/.claude" && ln -sfn ../skills "$root/.claude/skills"
+    claude plugin marketplace list 2>/dev/null | grep -q factory-local ||
+        claude plugin marketplace add "$root/jobs/frontdesk-channel"
+    claude plugin list 2>/dev/null | grep -q 'frontdesk@factory-local' ||
+        claude plugin install frontdesk@factory-local
+    settings=/etc/claude-code/managed-settings.json
+    if [ ! -e "$settings" ]; then
+        printf '%s\n' '{"channelsEnabled":true,"allowedChannelPlugins":[{"marketplace":"factory-local","plugin":"frontdesk"}]}' |
+            sudo sh -c "mkdir -p /etc/claude-code && cat > $settings"
+    elif ! grep -q '"factory-local"' "$settings"; then
+        fail "$settings exists: add \"channelsEnabled\": true and the frontdesk entry of allowedChannelPlugins to it (see skills/factory/references/install.md)"
+    fi
+    # you trust this checkout: Claude Code asks once per folder, and a background session can't answer
+    claude_config=$HOME/.claude.json
+    [ -f "$claude_config" ] || printf '{}\n' >"$claude_config"
+    trusted=$(mktemp)
+    jq --arg dir "$root" '.projects[$dir].hasTrustDialogAccepted = true' "$claude_config" >"$trusted" && mv "$trusted" "$claude_config"
+    systemctl --user restart factory-frontdesk
+    (cd "$root" && claude --bg --channels plugin:frontdesk@factory-local -n "Front desk" \
+        "Run Front desk: follow skills/front-desk/SKILL.md and config/AGENTS.md.")
+    say "Front desk is running. Talk to it in the web app at $origin, or with: claude agents"
+}
+
+case ${1:-} in
+install) cmd_install ;;
+check) cmd_check ;;
+start) shift && cmd_start "$@" ;;
+link) shift && cmd_link "$@" ;;
+agent) cmd_agent ;;
+*) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' && exit 2 ;;
+esac

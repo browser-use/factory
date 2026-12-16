@@ -107,11 +107,8 @@ export function GateSignIn({
       <>
         {account}
         <p className={note}>
-          On the Factory’s machine, in <code>~/software-factory</code>, run{" "}
-          <code>
-            dist/factory-gate -state ~/.local/state/factory-gate -mint-link
-            you@example.com
-          </code>{" "}
+          On the Factory’s machine, run{" "}
+          <code>~/software-factory/quickstart.sh link you@example.com</code>{" "}
           with your email and open the link it prints within 15 minutes. It
           takes you to your passkey. No access to the machine? Ask an admin for
           a link.
