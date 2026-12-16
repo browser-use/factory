@@ -106,10 +106,6 @@ cmd_check() {
     else
         fix "build" "$root/setup.sh"
     fi
-    say "Sign-ins (each prints a link to open in your browser)"
-    if claude_ok; then ok "Claude Code signed in"; else fix "Claude Code: sign in with your Claude Max account" "$qs signin claude"; fi
-    if codex_ok; then ok "Codex signed in"; else fix "Codex: sign in with your ChatGPT account" "$qs signin codex"; fi
-    if gh_ok; then ok "GitHub CLI signed in"; else fix "GitHub CLI (workers open pull requests with it)" "$qs signin gh"; fi
     say "This VM"
     if getent hosts "$host" >/dev/null; then
         ok "web address $origin"
@@ -121,6 +117,10 @@ cmd_check() {
     else
         fix "services stop when you log out" "sudo loginctl enable-linger $(id -un)"
     fi
+    say "Sign-ins (each prints a link to open in your browser)"
+    if claude_ok; then ok "Claude Code signed in"; else fix "Claude Code: sign in with your Claude Max account" "$qs signin claude"; fi
+    if codex_ok; then ok "Codex signed in"; else fix "Codex: sign in with your ChatGPT account" "$qs signin codex"; fi
+    if gh_ok; then ok "GitHub CLI signed in"; else fix "GitHub CLI (workers open pull requests with it)" "$qs signin gh"; fi
     if [ "$problems" -eq 0 ]; then
         say "All set. Next: $qs start <your email>"
     else
@@ -308,6 +308,8 @@ cmd_signin() {
         say "$tool is already signed in"
         return
     }
+    # without linger the user's services, this one included, stop when the ssh session ends
+    [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || fail "first run: sudo loginctl enable-linger $(id -un)"
     mkdir -p "$dir" && chmod 700 "$dir"
     systemctl --user stop "$unit" 2>/dev/null || true
     systemctl --user reset-failed "$unit" 2>/dev/null || true
