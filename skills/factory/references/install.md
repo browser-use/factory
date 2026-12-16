@@ -9,12 +9,13 @@ factory runs on an [exe.dev](https://exe.dev) VM: exe.dev's proxy gives it its H
 ```sh
 ./quickstart.sh install          # Go, Node.js 24, bun, jq, gh, Claude Code and Codex if missing (sudo), then ./setup.sh
 ./quickstart.sh check            # every prerequisite, with the command that fixes each one missing
+./quickstart.sh signin claude    # also codex and gh: prints a link (and a code) to open in your browser; no terminal needed
 ./quickstart.sh start you@example.com   # the Gate, Front desk and the web app as systemd user services
 ./quickstart.sh agent            # the Front desk agent (Claude Code) that people talk to
 ./quickstart.sh link teammate@example.com   # a one-time sign-in link for someone else
 ```
 
-`check` lists three sign-ins: `claude auth login` (a Claude Max account, for Opus), `codex login --device-auth` (ChatGPT) and `gh auth login`. Each prints a link to open in your browser, and Claude Code then asks you to paste back a code, so run them in an interactive `ssh -t` session. `start` writes the settings to `~/.config/factory/factory.env` (mode 600; rewritten on every start, so put settings of your own in `~/.config/factory/local.env`), serves the web app on port 8000 and prints your sign-in link. Point exe.dev's proxy at that port once, on your computer: `ssh exe.dev share port <vm> 8000`; the Factory is then at `https://<vm>.exe.xyz`. The address is private to people with access to the VM until you run `ssh exe.dev share set-public <vm>`; the Gate still asks everyone for a passkey. The rest of this guide is what the script does, for doing it by hand.
+`check` lists three sign-ins: Claude Code (a Claude Max account, for Opus), Codex (ChatGPT) and the GitHub CLI. `./quickstart.sh signin <tool>` runs each one's login as a short-lived user service, so it needs no terminal: it prints a link to open in your browser, and Codex and GitHub add a code to enter there. Claude's page then shows a code to pass back on stdin: `printf '%s\n' '<code>' | ./quickstart.sh signin claude --code`. `start` writes the settings to `~/.config/factory/factory.env` (mode 600; rewritten on every start, so put settings of your own in `~/.config/factory/local.env`), serves the web app on port 8000 and prints your sign-in link. Point exe.dev's proxy at that port once, on your computer: `ssh exe.dev share port <vm> 8000`; the Factory is then at `https://<vm>.exe.xyz`. The address is private to people with access to the VM until you run `ssh exe.dev share set-public <vm>`; the Gate still asks everyone for a passkey. The rest of this guide is what the script does, for doing it by hand.
 
 ## Sign-in
 
