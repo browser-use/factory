@@ -167,7 +167,8 @@ cmd_start() {
     # while it lies ahead, and set a week out only once it has passed, so a sole admin who missed it can still enrol:
     # renewing takes a shell on this VM, which already holds the Gate's keys.
     deadline=$(sed -n 's/^GATE_PASSKEY_DEADLINE=//p' "$config/factory.env" 2>/dev/null || true)
-    if [ -z "$deadline" ] || [ "$(date -u -d "$deadline" +%s 2>/dev/null || echo 0)" -le "$(date -u +%s)" ]; then
+    if ! printf '%s' "$deadline" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' ||
+        [ "$(date -u -d "$deadline" +%s 2>/dev/null || echo 0)" -le "$(date -u +%s)" ]; then
         deadline=$(date -u -d '+7 days' +%FT%TZ)
     fi
     generated='^(GATE_ADMINS|GATE_APPROVER_EMAIL|GATE_APPROVER_LOGIN|GATE_ORIGIN|GATE_RP_BASE_DOMAIN|GATE_FRONTDESK_URL|GATE_PASSKEY_DEADLINE|CARD_ROOT|FRONTDESK_ADMIN_LOGIN|FRONTDESK_STAFF_DOMAIN|FRONTDESK_PUBLIC_ORIGIN|FRONTDESK_GATE_ENV|FRONTDESK_GATE_PUBLIC_KEY_FILE|FRONTDESK_ADDR|HOST|PORT|FACTORY_GATE_URL|FACTORY_PUBLIC_ORIGIN)='
