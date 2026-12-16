@@ -50,7 +50,7 @@ export function GateSignIn({
   const person = identity && identity !== "unavailable" ? identity : null;
   const viaLink = linkOnly || person?.google === false;
   const freshSignIn = viaLink
-    ? "Open a new sign-in link"
+    ? "Get a sign-in link"
     : "Sign in with Google again";
   const touch = (phone = false) =>
     run(async () => {
@@ -228,7 +228,7 @@ export function GateSignIn({
         )}
         <a className={link} href={`${google}&reauth=1`} onClick={startGoogle}>
           {viaLink
-            ? "Not you? Use your own sign-in link"
+            ? "Not you? Get your own sign-in link"
             : "Not you? Use another Google account"}
         </a>
         <Button type="button" className={link} onClick={showLost(false)}>
