@@ -113,6 +113,10 @@ func TestLocalStateFailedSaveChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	saved, _ := write(key{"x", "saved"}, "z", time.Time{})
+	if err := db.apply(ctx, saved); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chmod(dir, 0o500); err != nil { // the temporary file can't be made
 		t.Fatal(err)
 	}
@@ -126,6 +130,40 @@ func TestLocalStateFailedSaveChangesNothing(t *testing.T) {
 	}
 	if item, _ := db.get(ctx, key{"x", "y"}); item.version != "" {
 		t.Fatal("an unsaved change is visible")
+	}
+	// and on disk: a restart sees the earlier change and not the failed one
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := loadMemory(dir, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item, _ := reloaded.get(ctx, key{"x", "saved"}); item.version == "" {
+		t.Fatal("the saved change was lost")
+	}
+	if item, _ := reloaded.get(ctx, key{"x", "y"}); item.version != "" {
+		t.Fatal("the failed change reached the file")
+	}
+}
+
+func TestSaveDropsExpiredRows(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db := &memory{path: filepath.Join(dir, storeFile)}
+	now := time.Now()
+	live, old := key{"a", "live"}, key{"a", "old"}
+	rows := map[key]row{
+		live: {key: live, version: "1", expires: now.Add(time.Hour).Unix()},
+		old:  {key: old, version: "1", expires: now.Add(-time.Second).Unix()},
+	}
+	if err := db.save(rows, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := rows[old]; kept || len(rows) != 1 {
+		t.Fatalf("rows after save: %v", rows)
 	}
 }
 

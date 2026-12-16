@@ -187,13 +187,15 @@ func loadMemory(dir string, now time.Time) (*memory, error) {
 	return db, nil
 }
 
-// save writes rows to the store's file.
+// save writes rows to the store's file, dropping expired ones from rows too, so a long-running gate doesn't keep them.
 func (db *memory) save(rows map[key]row, now time.Time) error {
 	stored := make([]storedRow, 0, len(rows))
-	for _, item := range rows {
-		if item.expires == 0 || item.expires > now.Unix() {
-			stored = append(stored, storedRow{PK: item.pk, SK: item.sk, Version: item.version, Expires: item.expires, Data: item.data})
+	for id, item := range rows {
+		if item.expires != 0 && item.expires <= now.Unix() {
+			delete(rows, id)
+			continue
 		}
+		stored = append(stored, storedRow{PK: item.pk, SK: item.sk, Version: item.version, Expires: item.expires, Data: item.data})
 	}
 	raw, err := json.Marshal(stored)
 	if err != nil {
