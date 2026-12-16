@@ -14,7 +14,7 @@ factory runs on an [exe.dev](https://exe.dev) VM: exe.dev's proxy gives it its H
 ./quickstart.sh link teammate@example.com   # a one-time sign-in link for someone else
 ```
 
-`check` lists three sign-ins: `claude auth login` (a Claude Max account, for Opus), `codex login --device-auth` (ChatGPT) and `gh auth login`. Each prints a link to open in your browser, and Claude Code then asks you to paste back a code, so run them in an interactive `ssh -t` session. `start` writes the settings to `~/.config/factory/factory.env` (mode 600), serves the web app on port 8000, which exe.dev's proxy serves at `https://<vm>.exe.xyz`, and prints your sign-in link. If the address doesn't load, run `ssh exe.dev share port <vm> 8000` on your computer. The address is private to people with access to the VM until you run `ssh exe.dev share set-public <vm>`; the Gate still asks everyone for a passkey. The rest of this guide is what the script does, for doing it by hand.
+`check` lists three sign-ins: `claude auth login` (a Claude Max account, for Opus), `codex login --device-auth` (ChatGPT) and `gh auth login`. Each prints a link to open in your browser, and Claude Code then asks you to paste back a code, so run them in an interactive `ssh -t` session. `start` writes the settings to `~/.config/factory/factory.env` (mode 600; rewritten on every start, so put settings of your own in `~/.config/factory/local.env`), serves the web app on port 8000 and prints your sign-in link. Point exe.dev's proxy at that port once, on your computer: `ssh exe.dev share port <vm> 8000`; the Factory is then at `https://<vm>.exe.xyz`. The address is private to people with access to the VM until you run `ssh exe.dev share set-public <vm>`; the Gate still asks everyone for a passkey. The rest of this guide is what the script does, for doing it by hand.
 
 ## Sign-in
 
@@ -64,7 +64,7 @@ mkdir -p "$HOME/.config/frontdesk-service" && \
   FRONTDESK_ADDR="127.0.0.1:${FRONTDESK_PORT:-8420}" dist/frontdesk-service serve
 ```
 
-In a third terminal, start the web app. It must listen on all interfaces, on the port exe.dev's proxy serves (8000 unless you changed it with `share port`):
+In a third terminal, start the web app. It must listen on all interfaces, on the port exe.dev's proxy serves (`ssh exe.dev share port <vm> 8000` on your computer):
 
 ```sh
 HOST=0.0.0.0 PORT="${WEB_PORT:-8000}" \

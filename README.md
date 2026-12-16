@@ -12,7 +12,7 @@ factory runs on an [exe.dev](https://exe.dev) VM and needs four accounts, about 
 | Account | Plan | Price | For |
 |---|---|---|---|
 | [exe.dev](https://exe.dev) | Personal | $15/mo plus usage; 7-day trial | The VM, and its HTTPS address |
-| [ChatGPT](https://chatgpt.com/pricing) | Pro | $100/mo | Codex: reviews and computer use |
+| [ChatGPT](https://chatgpt.com/pricing) | Pro, $100 tier | $100/mo | Codex: reviews and computer use |
 | [Claude](https://claude.com/pricing) | Max | $100/mo | Claude Code with Opus: the workers |
 | [GitHub](https://github.com) | Free | $0 | Your code and pull requests |
 
@@ -21,11 +21,11 @@ Paste this into the Codex app on your Mac or PC:
 ```text
 Set up factory (https://github.com/browser-use/factory) for me on an exe.dev VM. Use my browser for accounts and sign-ins, a Terminal window on this computer for anything that asks me to type or paste, and your own shell for the rest; report each step in one line.
 
-1. Accounts. For each of these, use my account and plan if I already have one; otherwise open its signup in my browser, fill in what you can, and stop at the payment page so I pay myself. Never type a password or card number for me. exe.dev Personal ($15/month), ChatGPT Pro ($100/month), Claude Max ($100/month), GitHub (free).
+1. Accounts. For each of these, use my account and plan if I already have one; otherwise open its signup in my browser, fill in what you can, and stop at the payment page so I pay myself. Never type a password or card number for me. exe.dev Personal ($15/month), ChatGPT Pro (the $100/month tier), Claude Max ($100/month), GitHub (free).
 2. VM. If `ssh exe.dev ls` fails, run `ssh exe.dev` in the Terminal window and follow its prompts to register this computer's SSH key (https://exe.dev/docs/api.md). Create the VM with `ssh exe.dev new --name=factory --json` (another name if that one is taken), and use its `ssh_dest` for every command below.
-3. Install. On the VM: `git clone https://github.com/browser-use/factory ~/software-factory && ~/software-factory/quickstart.sh install`.
+3. Install. On the VM: `[ -d ~/software-factory ] || git clone https://github.com/browser-use/factory ~/software-factory; ~/software-factory/quickstart.sh install`.
 4. Sign-ins. On the VM run `~/software-factory/quickstart.sh check`. Run each FIX line's command on the VM; run a sign-in in the Terminal window over `ssh -t <ssh_dest>`, open the link it prints in my browser, finish it with the matching account above, and paste back any code it asks for. Repeat until it says All set.
-5. Start. On the VM run `~/software-factory/quickstart.sh start <my email>`. Open the sign-in link it prints in my browser and let me add my passkey. If the page doesn't load, run the `ssh exe.dev share port` line it printed, on this computer.
+5. Start. On the VM run `~/software-factory/quickstart.sh start <my email>`, then run the `ssh exe.dev share port` line it prints, here on this computer. Open the sign-in link it printed in my browser and let me add my passkey.
 6. Front desk. On the VM run `~/software-factory/quickstart.sh agent`, then show me the Factory in my browser.
 ```
 
