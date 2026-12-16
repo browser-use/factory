@@ -20,6 +20,7 @@ config=$HOME/.config/factory
 units=$HOME/.config/systemd/user
 go_version=1.27.5
 bun_version=1.4.5
+codex_version=0.178.0
 export PATH="$HOME/.local/bin:/usr/local/go/bin:$PATH"
 
 say() { printf '%s\n' "$*"; }
@@ -43,7 +44,12 @@ fetch() { curl -fsSL --retry 3 -o "$2" "$1" || fail "could not download $1"; }
 cmd_install() {
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    case $(uname -m) in x86_64) goarch=amd64 ;; aarch64) goarch=arm64 ;; *) fail "unsupported machine type $(uname -m)" ;; esac
+    # Go's checksums from https://go.dev/dl/?mode=json
+    case $(uname -m) in
+    x86_64) goarch=amd64 go_sha256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+    aarch64) goarch=arm64 go_sha256=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
+    *) fail "unsupported machine type $(uname -m)" ;;
+    esac
     missing=""
     for tool in curl jq git gh; do command -v "$tool" >/dev/null || missing="$missing $tool"; done
     if [ -n "$missing" ]; then
@@ -53,6 +59,7 @@ cmd_install() {
     if ! go_ok; then
         say "Installing Go $go_version in /usr/local/go"
         fetch "https://go.dev/dl/go$go_version.linux-$goarch.tar.gz" "$tmp/go.tar.gz"
+        printf '%s  %s\n' "$go_sha256" "$tmp/go.tar.gz" | sha256sum -c --quiet - || fail "the Go download does not match its checksum"
         { sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "$tmp/go.tar.gz"; } || fail "could not install Go in /usr/local/go"
         go_ok || fail "Go $go_version did not install"
     fi
@@ -67,7 +74,7 @@ cmd_install() {
         fetch https://claude.ai/install.sh "$tmp/claude.sh"
         bash "$tmp/claude.sh"
     fi
-    command -v codex >/dev/null || npm install --global --prefix "$HOME/.local" --no-audit --no-fund @openai/codex
+    command -v codex >/dev/null || npm install --global --prefix "$HOME/.local" --no-audit --no-fund "@openai/codex@$codex_version"
     command -v bun >/dev/null || npm install --global --prefix "$HOME/.local" --no-audit --no-fund --allow-scripts=bun "bun@$bun_version"
     # shellcheck disable=SC2016 # expanded when the profile runs
     line='export PATH="$HOME/.local/bin:/usr/local/go/bin:$PATH"'
@@ -131,7 +138,7 @@ cmd_check() {
     fi
 }
 
-write_unit() { # write_unit <name> <description> <command> [After=]
+write_unit() { # write_unit <name> <description> <command> [After=] [KillMode=]
     cat >"$units/$1.service" <<EOF
 [Unit]
 Description=$2
@@ -145,6 +152,7 @@ WorkingDirectory=$root
 ExecStart=$3
 Restart=on-failure
 RestartSec=2
+${5:+KillMode=$5}
 
 [Install]
 WantedBy=default.target
@@ -209,7 +217,8 @@ EOF
     )
     write_unit factory-gate "Factory Gate (sign-in and approvals)" \
         "$root/dist/factory-gate -listen 127.0.0.1:$gate_port -state $state"
-    write_unit factory-frontdesk "Factory Front desk" "$root/dist/frontdesk-service serve" factory-gate
+    # KillMode=process: restarting Front desk must not stop the workers it started
+    write_unit factory-frontdesk "Factory Front desk" "$root/dist/frontdesk-service serve" factory-gate process
     write_unit factory-web "Factory web app" "$(command -v node) $root/factory-ui/.output/server/index.mjs" factory-frontdesk
     systemctl --user daemon-reload
     systemctl --user enable factory-gate factory-frontdesk factory-web >/dev/null 2>&1
