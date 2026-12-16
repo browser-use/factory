@@ -36,12 +36,13 @@ function clientVersion(): Plugin {
   };
 }
 
-// Libraries mark their client entry points "use client"; bundling drops the directive, which is harmless here.
+// Libraries mark their client entry points "use client"; bundling drops the directive, which is harmless there.
 const quietDirectives: NonNullable<Rolldown.InputOptions["onwarn"]> = (
   warning,
   warn,
 ) => {
-  if (warning.code !== "MODULE_LEVEL_DIRECTIVE") warn(warning);
+  const library = warning.id?.includes("/node_modules/");
+  if (warning.code !== "MODULE_LEVEL_DIRECTIVE" || !library) warn(warning);
 };
 
 export default defineConfig({
