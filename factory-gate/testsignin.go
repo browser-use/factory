@@ -41,7 +41,7 @@ func (req *request) testSignIn() error {
 	if req.preview {
 		kind, back = previewKind, "/factory" // preview.go: no passkey step, which a preview's origin can't run
 	}
-	err = req.createSession(mint.person, kind, back, 0, mint.nonce)
+	err = req.createSession(mint.person, kind, "test_sign_in", back, 0, mint.nonce)
 	if errors.Is(err, errConflict) {
 		return testSignInFailed
 	}

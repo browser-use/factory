@@ -26,9 +26,12 @@ const note = "text-left text-[13px] text-muted-foreground";
 export function GateSignIn({
   identity,
   callbackUrl,
+  linkOnly = false,
 }: {
   identity: GateIdentity;
   callbackUrl?: string;
+  // the gate has no Google sign-in: a first passkey starts from a one-time link made on the Factory's machine
+  linkOnly?: boolean;
 }) {
   const [lost, setLost] = useState(false);
   const [recovery, setRecovery] = useState(false);
@@ -92,6 +95,27 @@ export function GateSignIn({
       >
         Try again
       </Button>
+    );
+  } else if (linkOnly && screen !== "ready" && !saved) {
+    title = "Sign in with a link";
+    description = "This Factory signs people in with one-time links.";
+    content = (
+      <>
+        {account}
+        <p className={note}>
+          On the Factory’s machine, in <code>~/software-factory</code>, run{" "}
+          <code>
+            dist/factory-gate -state ~/.local/state/factory-gate -mint-link
+            you@example.com
+          </code>{" "}
+          with your email and open the link it prints within 15 minutes. It
+          takes you to your passkey. No access to the machine? Ask an admin for
+          a link.
+        </p>
+        <Button type="button" className={link} onClick={() => touch()}>
+          I already have a passkey
+        </Button>
+      </>
     );
   } else if (screen === "ready") {
     title = "You’re signed in";
