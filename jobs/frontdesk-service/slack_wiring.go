@@ -95,6 +95,9 @@ func useOwnSlackApp(cfg *slack.Config, home string) error {
 	if id.User == "" {
 		return err
 	}
+	if err != nil { // the identity is good; only keeping it failed, so the next start asks again
+		log.Printf("slack: keeping the bot identity: %v", err)
+	}
 	for _, field := range []struct {
 		to   *string
 		from string
@@ -151,10 +154,19 @@ func ownSlackIdentity(path, token string) (slackIdentity, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return id, err
 	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	// a new private file renamed into place: nobody holding the old file can change the new one
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".own-app-*")
+	if err != nil {
 		return id, err
 	}
-	return id, os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
+	_, err = tmp.Write(raw)
+	if err = errors.Join(err, tmp.Close()); err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return id, err
 }
 
 func slackStateDir(home string) string { return filepath.Join(home, ".local", "state", "slack") }
