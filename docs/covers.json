@@ -4,5 +4,5 @@
   "03-cards.md": ["jobs/frontdesk-service/ledger.go", "jobs/frontdesk-service/ask.go", "factory-gate/approval.go", "factory-gate/signer.go", "factory-gate/passkeys.go"],
   "04-broker.md": ["jobs/frontdesk-service/plugins/crosstalk/"],
   "05-mac-minis.md": ["mac-setup/", "skills/mac-setup/"],
-  "06-shipping.md": ["skills/front-desk/", "skills/bug-fix/", "skills/ship-pr/", "skills/shipping-policy/"]
+  "06-shipping.md": ["skills/front-desk/", "skills/bug-fix/", "skills/ship-pr/", "skills/shipping-policy/", "skills/release/", "skills/release-watch/"]
 }
