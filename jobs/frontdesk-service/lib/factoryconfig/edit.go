@@ -34,6 +34,9 @@ func Set(home string, assignments []string) error {
 				if err := json.Unmarshal([]byte(value), &v); err != nil {
 					return fmt.Errorf("%s: not JSON: %w", key, err)
 				}
+				if v == nil {
+					return fmt.Errorf("%s: null is not a value; config unset %s removes it", key, key)
+				}
 			}
 			if err := put(doc, key, v); err != nil {
 				return err
@@ -57,12 +60,6 @@ func Unset(home string, keys []string) error {
 
 func edit(home string, change func(map[string]any) error) error {
 	path := Path(home)
-	// edit the file a link points to, and keep the link
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
-	} else if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("%s links to a file that does not exist: create it, or remove the link", path)
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -134,9 +131,12 @@ func WriteSecret(home, name string, r io.Reader) (string, error) {
 	if !secretName.MatchString(name) {
 		return "", fmt.Errorf("%q: a secret's name is lower-case letters, digits, - and _", name)
 	}
-	raw, err := io.ReadAll(io.LimitReader(r, 64<<10))
+	raw, err := io.ReadAll(io.LimitReader(r, 64<<10+1))
 	if err != nil {
 		return "", err
+	}
+	if len(raw) > 64<<10 {
+		return "", errors.New("the secret is over 64 KiB; nothing saved")
 	}
 	value := strings.TrimSpace(string(raw))
 	if value == "" {

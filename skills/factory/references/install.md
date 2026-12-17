@@ -132,18 +132,18 @@ The factory ships and watches releases with your own deploy, rollback and health
 
 ### Set it up step by step
 
-Ask the person which of the three they want, then, for each, what it needs. Write each section in one call, since every call must leave the file valid; running a step again changes nothing.
+Ask the person which of the three they want, then, for each, what it needs. Releases need a health section too: `release check` and `release deploy` refuse to run without one. Write each section in one call, since every call must leave the file valid; running a step again changes nothing.
 
 ```sh
 qs=~/software-factory/quickstart.sh
 $qs config set release.repo=acme/shop release.branch=main 'release.deploy.command=./scripts/deploy.sh "$SHA"' 'release.rollback.command=./scripts/deploy.sh "$PREVIOUS_SHA"'
 $qs config set health.url=https://shop.example.com/healthz          # or health.datadog.site=... and the rest of that row
-$qs config secret slack-bot                                           # the person pastes the bot token; prints the path of a file only they can read
-$qs config set slack.token_file=<that path> slack.channels.releases=C0123456789
+$qs config secret slack-bot                                           # the person pastes the bot token and presses Enter
+$qs config set slack.token_file=$HOME/.config/factory/secrets/slack-bot slack.channels.releases=C0123456789
 $qs config check                                                      # an ok or FIX line for each connection
 ```
 
-`key=value` sets text and `key:=value` sets JSON, such as `release.auto_rollback:=false` or `health.watch_minutes:=20`; `config unset <key>` removes a field or a section. A token or key goes only on stdin to `config secret`: the person runs it on the VM and pastes it, so it never lands in an argument, shell history, a chat or the file. `config check` tries the hooks' workflows with `gh`, probes health, signs in to Slack afresh and checks that the bot is in each channel; fix each FIX line and run it again until it says All set.
+`key=value` sets text and `key:=value` sets JSON, such as `release.auto_rollback:=false` or `health.watch_minutes:=20`; `config unset <key>` removes a field or a section. A token or key goes only on stdin to `config secret`: the person runs it on the VM and pastes it (on a terminal it is hidden and ends at Enter; piped, it ends at end of input), so it never lands in an argument, shell history, a chat or the file. The config and secret files must be plain files, not links. `config check` tries the hooks' workflows with `gh`, probes health, signs in to Slack afresh and checks that the bot is in each channel; fix each FIX line and run it again until it says All set.
 
 Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.
 

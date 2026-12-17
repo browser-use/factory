@@ -78,7 +78,7 @@ func TestCheckFindsTheWorkflow(t *testing.T) {
 	for _, view := range []int{0, 1} {
 		dir := t.TempDir()
 		gh := filepath.Join(dir, "gh")
-		script := "#!/bin/sh\n[ \"$1 $2 $3 $5\" = 'workflow view deploy.yml acme/shop' ] && exit " + strconv.Itoa(view) + "\nexit 9\n"
+		script := "#!/bin/sh\n[ \"$1 $2 $3 $4 $5\" = 'workflow view deploy.yml --repo acme/shop' ] && exit " + strconv.Itoa(view) + "\nexit 9\n"
 		if err := os.WriteFile(gh, []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}

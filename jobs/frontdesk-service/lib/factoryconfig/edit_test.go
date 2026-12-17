@@ -51,7 +51,7 @@ func TestSetBuildsTheFileAndKeepsItValid(t *testing.T) {
 	if err := Unset(home, []string{"health", "slack.channels"}); err != nil { // slack was never set: nothing to remove
 		t.Fatal(err)
 	}
-	if c, err := Load(home); err != nil || c.Release.Rollback != nil || c.Health != nil {
+	if c, err := Load(home); err != nil || c.Release.Rollback != nil || c.Release.AutoRollback != nil || c.Health != nil {
 		t.Errorf("after unset: %+v %v", c, err)
 	}
 }
@@ -104,28 +104,6 @@ func TestEditTrustsOnlyAPrivateConfig(t *testing.T) {
 	}
 }
 
-func TestEditKeepsASymlinkedConfig(t *testing.T) {
-	home := t.TempDir()
-	target := filepath.Join(home, "real.config")
-	link := filepath.Join(home, "factory.config")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(target, []byte("{}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("FACTORY_CONFIG", link)
-	if err := Set(home, []string{"health.url=https://a.example"}); err != nil {
-		t.Fatal(err)
-	}
-	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Errorf("the link was replaced: %v", err)
-	}
-	if c, err := Load(home); err != nil || c.Health == nil {
-		t.Errorf("%+v %v", c, err)
-	}
-}
-
 func TestConcurrentEditsKeepEveryField(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("FACTORY_CONFIG", filepath.Join(home, "factory.config"))
@@ -157,18 +135,6 @@ func TestWriteSecretRefusesASharedDirectory(t *testing.T) {
 	}
 }
 
-func TestEditRefusesALinkToNothing(t *testing.T) {
-	home := t.TempDir()
-	link := filepath.Join(home, "factory.config")
-	if err := os.Symlink(filepath.Join(home, "missing"), link); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("FACTORY_CONFIG", link)
-	if err := Set(home, []string{"health.url=https://a.example"}); err == nil || !strings.Contains(err.Error(), "does not exist") {
-		t.Errorf("got %v", err)
-	}
-}
-
 func TestConfigInASharedDirectoryIsNotTrusted(t *testing.T) {
 	home := t.TempDir()
 	shared := filepath.Join(home, "shared")
@@ -188,17 +154,10 @@ func TestConfigInASharedDirectoryIsNotTrusted(t *testing.T) {
 	}
 }
 
-func TestALinkIntoASharedDirectoryIsNotTrusted(t *testing.T) {
+func TestALinkedConfigOrSecretIsRefused(t *testing.T) {
 	home := t.TempDir()
-	shared := filepath.Join(home, "shared")
-	if err := os.Mkdir(shared, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	target := filepath.Join(shared, "real.config")
-	if err := os.WriteFile(target, []byte(`{}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(shared, 0o777); err != nil {
+	target := filepath.Join(home, "real.config")
+	if err := os.WriteFile(target, []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(home, "factory.config")
@@ -206,7 +165,24 @@ func TestALinkIntoASharedDirectoryIsNotTrusted(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("FACTORY_CONFIG", link)
-	if _, err := Load(home); err == nil {
-		t.Error("followed a link into a directory anyone can change")
+	if _, err := Load(home); err == nil || !strings.Contains(err.Error(), "not a link") {
+		t.Errorf("load: %v", err)
+	}
+	if err := Set(home, []string{"health.url=https://a.example"}); err == nil {
+		t.Error("an edit went through a link")
+	}
+	if _, err := Secret(link); err == nil {
+		t.Error("a secret was read through a link")
+	}
+}
+
+func TestSetRefusesNullAndOversizedSecrets(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("FACTORY_CONFIG", "")
+	if err := Set(home, []string{"health.url:=null"}); err == nil || !strings.Contains(err.Error(), "unset") {
+		t.Errorf("null: %v", err)
+	}
+	if _, err := WriteSecret(home, "big", strings.NewReader(strings.Repeat("x", 64<<10+1))); err == nil {
+		t.Error("an oversized secret was cut short and saved")
 	}
 }

@@ -10,7 +10,6 @@ package release
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/browser-use/factory/jobs/frontdesk-service/factory"
@@ -258,8 +258,9 @@ func (r *Runner) checkHooks(ctx context.Context, rel factoryconfig.Release) erro
 	}
 	for _, h := range []*factoryconfig.Hook{&rel.Deploy, rel.Rollback} {
 		if h != nil && h.Workflow != "" {
-			if err := r.gh(ctx, r.ghPath(), &bytes.Buffer{}, "workflow", "view", h.Workflow, "--repo", rel.Repo); err != nil {
-				return fmt.Errorf("gh cannot see workflow %s in %s (is it on the default branch, and is gh signed in with access?): %w", h.Workflow, rel.Repo, err)
+			said, err := exec.CommandContext(ctx, r.ghPath(), "workflow", "view", h.Workflow, "--repo", rel.Repo).CombinedOutput() //nolint:gosec // fixed gh subcommand; values are separate arguments
+			if err != nil {
+				return fmt.Errorf("gh cannot see workflow %s in %s (is it on the default branch, and is gh signed in with access?): %w: %s", h.Workflow, rel.Repo, err, strings.TrimSpace(string(said)))
 			}
 		}
 	}

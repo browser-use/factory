@@ -91,7 +91,14 @@ func configCheck(ctx context.Context, home string, out io.Writer) (problems int)
 		}
 		for line := range strings.Lines(log.String()) {
 			_, text, _ := strings.Cut(strings.TrimSpace(line), " ") // without the log time
-			ok(text)
+			switch {
+			case err != nil: // shown, but not as passed
+				_, _ = fmt.Fprintf(out, "        %s\n", text)
+			case strings.HasPrefix(text, "note: "):
+				_, _ = fmt.Fprintf(out, "  NOTE  %s\n", strings.TrimPrefix(text, "note: "))
+			default:
+				ok(text)
+			}
 		}
 		if err != nil {
 			fix(err.Error(), "set the missing or wrong fields with frontdesk-service config set")

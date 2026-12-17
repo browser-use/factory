@@ -104,7 +104,7 @@ func readTrusted(path string) ([]byte, error) {
 		return nil, nil
 	}
 	if errors.Is(err, errNotPrivate) {
-		return nil, fmt.Errorf("factory.config: %s and its directory must be yours and writable only by you (chmod 600)", path)
+		return nil, fmt.Errorf("factory.config: %s must be a file, not a link, that only you can change (chmod 600), in a directory only you can change", path)
 	}
 	return raw, err
 }
@@ -113,8 +113,12 @@ var errNotPrivate = errors.New("not private")
 
 // readPrivate reads a regular file that is ours, with none of the mode bits in deny, in a directory
 // only we can change; it checks and reads the same open file, so the file cannot be swapped between.
+// A link is refused: what it leads to could be changed by whoever can change any directory on the way.
 func readPrivate(path string, deny os.FileMode) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // the install's own config or a secret file it names
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) //nolint:gosec // the install's own config or a secret file it names
+	if errors.Is(err, syscall.ELOOP) {
+		return nil, errNotPrivate
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -123,12 +127,7 @@ func readPrivate(path string, deny os.FileMode) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// the directory of the path given, and of the file a link there leads to
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&deny != 0 || !ownedByUs(info) || !ourDir(filepath.Dir(path)) || !ourDir(filepath.Dir(real)) {
+	if !info.Mode().IsRegular() || info.Mode().Perm()&deny != 0 || !ownedByUs(info) || !ourDir(filepath.Dir(path)) {
 		return nil, errNotPrivate
 	}
 	return io.ReadAll(f)
@@ -250,7 +249,7 @@ func (s Slack) Token() (string, error) {
 func Secret(path string) (string, error) {
 	raw, err := readPrivate(path, 0o077)
 	if errors.Is(err, errNotPrivate) {
-		return "", fmt.Errorf("%s must be a file of yours, readable only by you (chmod 600), in a directory only you can change", path)
+		return "", fmt.Errorf("%s must be a file of yours, not a link, readable only by you (chmod 600), in a directory only you can change", path)
 	}
 	if err != nil {
 		return "", err
