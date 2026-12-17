@@ -141,7 +141,8 @@ func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time,
 		return 0, 0, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		reason := strings.NewReplacer(d.apiKey, "[key]", d.appKey, "[key]").Replace(string(raw[:min(len(raw), 300)]))
+		reason := strings.NewReplacer(d.apiKey, "[key]", d.appKey, "[key]").Replace(string(raw)) // redact, then cut
+		reason = reason[:min(len(reason), 300)]
 		return 0, 0, fmt.Errorf("datadog query: HTTP %d: %s", resp.StatusCode, reason)
 	}
 	var answer struct {

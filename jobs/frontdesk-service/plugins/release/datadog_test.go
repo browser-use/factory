@@ -139,3 +139,18 @@ func TestDatadogErrorNeverShowsTheKeys(t *testing.T) {
 		t.Errorf("error %v", err)
 	}
 }
+
+// A key echoed across the cut-off point is redacted whole, never left as a prefix.
+func TestDatadogHTTPErrorRedactsBeforeCutting(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(strings.Repeat("x", 290) + r.Header.Get("DD-API-KEY")))
+	}))
+	defer srv.Close()
+	d := &DatadogSignal{Config: factoryconfig.Datadog{Requests: "r", Errors: "e"}, API: srv.URL + "/", apiKey: "secret-api-key-0123456789", appKey: "secret-app",
+		sleepFor: func(context.Context, time.Duration) error { return nil }}
+	_, err := d.Sample(context.Background(), time.Minute)
+	if err == nil || strings.Contains(err.Error(), "secret-") || !strings.Contains(err.Error(), "HTTP 403") {
+		t.Errorf("error %v", err)
+	}
+}
