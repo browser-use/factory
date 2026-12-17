@@ -119,7 +119,13 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 		rec.Verdict = DeployFailed
 		return ExitDeployFailed, errors.Join(fmt.Errorf("deploy hook: %w", err), r.append(rec))
 	}
-	recent := past[max(0, len(past)-pastDeploys):]
+	var healthy []Record // only releases that passed calibrate: a bad one must not excuse the next
+	for _, p := range past {
+		if p.Verdict == Healthy {
+			healthy = append(healthy, p)
+		}
+	}
+	recent := healthy[max(0, len(healthy)-pastDeploys):]
 	windows := int((r.Watch + r.Window - 1) / r.Window) // whole windows covering the whole watch
 	for range max(confirmAfter, windows) {              // never too few to confirm a regression
 		w, err := r.Signal.Sample(ctx, r.Window)

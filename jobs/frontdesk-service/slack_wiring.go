@@ -2,7 +2,11 @@ package frontdesk
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -10,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/browser-use/factory/jobs/frontdesk-service/factory"
@@ -51,8 +56,8 @@ var slackConfig = slack.Config{
 	},
 }
 
-// slackAPI is Slack's own Web API root, used with an install's own bot token.
-const slackAPI = "https://slack.com/api/"
+// slackAPI is Slack's own Web API root, used with an install's own bot token (a var for tests).
+var slackAPI = "https://slack.com/api/"
 
 // init points Slack at the install's own app when factory.config has a slack section and no
 // integration root is set in the environment: the bot token from its file carries every call.
@@ -64,6 +69,8 @@ func init() {
 	if err := useOwnSlackApp(&slackConfig, home); err != nil {
 		log.Printf("slack: %v", err)
 	}
+	// the paths that still read the settings directly see the same app
+	factoryBotAPI, slackReadAPI, slackWorkspace, slackFactoryBot = slackConfig.BotAPI, slackConfig.ReadAPI, slackConfig.Workspace, slackConfig.BotUser
 }
 
 func useOwnSlackApp(cfg *slack.Config, home string) error {
@@ -81,7 +88,63 @@ func useOwnSlackApp(cfg *slack.Config, home string) error {
 		}
 	}
 	slack.UseToken(slackAPI, token)
+	if cfg.BotUser != "" && cfg.BotID != "" && cfg.Workspace != "" && ourSlackTeam != "" {
+		return nil
+	}
+	id, err := ownSlackIdentity(filepath.Join(slackStateDir(home), "own-app.json"), token)
+	if err != nil {
+		return err
+	}
+	for _, field := range []struct {
+		to   *string
+		from string
+	}{
+		{&cfg.BotUser, id.User}, {&cfg.BotID, id.BotID}, {&cfg.Workspace, id.Workspace}, {&ourSlackTeam, id.Team},
+	} {
+		if *field.to == "" {
+			*field.to = field.from
+		}
+	}
 	return nil
+}
+
+// slackIdentity is who the install's own bot is, from auth.test, kept per token so each command
+// does not ask Slack again.
+type slackIdentity struct {
+	Token     string `json:"token_sha256"`
+	User      string `json:"user"`
+	BotID     string `json:"bot_id"`
+	Team      string `json:"team"`
+	Workspace string `json:"workspace"`
+}
+
+func ownSlackIdentity(path, token string) (slackIdentity, error) {
+	sum := sha256.Sum256([]byte(token))
+	key := hex.EncodeToString(sum[:])
+	var id slackIdentity
+	if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &id) == nil && id.Token == key { //nolint:gosec // our own state file
+		return id, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	answer, err := (slack.Config{ReadAPI: slackAPI}).NewReader().WithCancelableWait().Call(ctx, "auth.test", nil)
+	if err != nil {
+		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
+	}
+	u, err := url.Parse(jstr(answer, "url"))
+	workspace, ok := strings.CutSuffix(u.Hostname(), ".slack.com")
+	if err != nil || !ok || jstr(answer, "user_id") == "" || jstr(answer, "bot_id") == "" {
+		return slackIdentity{}, errors.New("auth.test: the token is not a bot token")
+	}
+	id = slackIdentity{Token: key, User: jstr(answer, "user_id"), BotID: jstr(answer, "bot_id"), Team: jstr(answer, "team_id"), Workspace: workspace}
+	raw, err := json.Marshal(id)
+	if err != nil {
+		return id, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return id, err
+	}
+	return id, os.WriteFile(path, raw, 0o600)
 }
 
 func slackStateDir(home string) string { return filepath.Join(home, ".local", "state", "slack") }
