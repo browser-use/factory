@@ -1,0 +1,200 @@
+package release
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
+)
+
+func ok(rate float64, p95 time.Duration) Sample {
+	return Sample{ErrorRate: rate, LatencyP95: p95, Volume: 10}
+}
+
+func TestWorse(t *testing.T) {
+	base := ok(0.01, 100*time.Millisecond)
+	for _, tc := range []struct {
+		name string
+		now  Sample
+		want bool
+	}{
+		{"same", base, false},
+		{"small error rise", ok(0.02, 100*time.Millisecond), false},
+		{"error spike", ok(0.10, 100*time.Millisecond), true},
+		{"a bit slower", ok(0.01, 250*time.Millisecond), false},
+		{"much slower", ok(0.01, 400*time.Millisecond), true},
+	} {
+		if got := worse(base, tc.now); got != tc.want {
+			t.Errorf("%s: worse = %t, want %t", tc.name, got, tc.want)
+		}
+	}
+	if !worse(Sample{Volume: 1000}, Sample{Volume: 400}) {
+		t.Error("halved traffic is not worse")
+	}
+	if worse(Sample{Volume: 10}, Sample{Volume: 4}) {
+		t.Error("too little traffic to judge a drop")
+	}
+}
+
+func TestRegressedNeedsARun(t *testing.T) {
+	base, bad, good := ok(0, 50*time.Millisecond), ok(0.5, 50*time.Millisecond), ok(0, 50*time.Millisecond)
+	if Regressed(base, []Sample{bad, bad, good, bad, bad}, nil) {
+		t.Error("two bad windows twice is not a confirmed regression")
+	}
+	if !Regressed(base, []Sample{good, bad, bad, bad}, nil) {
+		t.Error("three bad windows in a row is a regression")
+	}
+}
+
+func TestRegressedIgnoresTheUsualDeployDip(t *testing.T) {
+	base, dip := ok(0, 50*time.Millisecond), ok(0.2, 50*time.Millisecond)
+	past := []Record{{Windows: []Sample{dip, dip, dip}}, {Windows: []Sample{dip, dip, dip}}}
+	if Regressed(base, []Sample{dip, dip, dip}, past) {
+		t.Error("a dip every recent release showed is not a regression")
+	}
+	if !Regressed(base, []Sample{ok(0.9, 0), ok(0.9, 0), ok(0.9, 0)}, past) {
+		t.Error("far worse than the usual dip is a regression")
+	}
+}
+
+func TestURLSignal(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1)%2 == 0 {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer srv.Close()
+	s, err := URLSignal{URL: srv.URL, Every: 5 * time.Millisecond}.Sample(context.Background(), 40*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Volume < 4 || s.ErrorRate < 0.3 || s.ErrorRate > 0.6 {
+		t.Errorf("sample %+v: want about half of several probes failing", s)
+	}
+	one, err := URLSignal{URL: srv.URL}.Sample(context.Background(), 0)
+	if err != nil || one.Volume != 1 {
+		t.Errorf("a zero window takes one probe, got %+v %v", one, err)
+	}
+}
+
+// health serves 200s until broken is set, then 500s.
+type health struct{ broken atomic.Bool }
+
+func (h *health) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	if h.broken.Load() {
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+}
+
+func runner(t *testing.T, url, deploy, rollback string, auto *bool) (*Runner, *bytes.Buffer) {
+	t.Helper()
+	cfg := factoryconfig.Config{Release: &factoryconfig.Release{Deploy: factoryconfig.Hook{Command: deploy}, AutoRollback: auto}}
+	if rollback != "" {
+		cfg.Release.Rollback = &factoryconfig.Hook{Command: rollback}
+	}
+	out := &bytes.Buffer{}
+	return &Runner{Config: cfg, Signal: URLSignal{URL: url, Every: 2 * time.Millisecond},
+		History: filepath.Join(t.TempDir(), "releases.jsonl"), Window: 6 * time.Millisecond, Watch: 30 * time.Millisecond,
+		Out: out, Now: time.Now}, out
+}
+
+func TestDeployHealthyThenRegressedRollsBack(t *testing.T) {
+	h := &health{}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	log := filepath.Join(t.TempDir(), "hooks")
+	r, out := runner(t, srv.URL, `echo "deploy $SHA" >> `+log, `echo "rollback $SHA to $PREVIOUS_SHA" >> `+log, nil)
+
+	if code, err := r.Deploy(context.Background(), "aaaaaaa"); code != ExitHealthy || err != nil {
+		t.Fatalf("first release: %d %v\n%s", code, err, out)
+	}
+	// production breaks right after the second release's baseline
+	r.Signal = flipAfterFirst{inner: r.Signal, h: h}
+	if code, err := r.Deploy(context.Background(), "bbbbbbb"); code != ExitRolledBack || err != nil {
+		t.Fatalf("second release: %d %v\n%s", code, err, out)
+	}
+	hooks, _ := os.ReadFile(log)
+	if got, want := string(hooks), "deploy aaaaaaa\ndeploy bbbbbbb\nrollback bbbbbbb to aaaaaaa\n"; got != want {
+		t.Errorf("hooks ran:\n%s\nwant:\n%s", got, want)
+	}
+	past, err := r.read()
+	if err != nil || len(past) != 2 || past[0].Verdict != Healthy || past[1].Verdict != RolledBack {
+		t.Fatalf("history %+v %v", past, err)
+	}
+	if !strings.Contains(out.String(), "REGRESSION confirmed") {
+		t.Errorf("output does not say the regression:\n%s", out)
+	}
+}
+
+func TestRegressionLeftToAPersonWhenAutoRollbackIsOff(t *testing.T) {
+	h := &health{}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	off := false
+	r, out := runner(t, srv.URL, "true", "false", &off)
+	if code, _ := r.Deploy(context.Background(), "aaaaaaa"); code != ExitHealthy {
+		t.Fatalf("first release failed:\n%s", out)
+	}
+	r.Signal = flipAfterFirst{inner: r.Signal, h: h}
+	if code, err := r.Deploy(context.Background(), "bbbbbbb"); code != ExitRegressed || err != nil {
+		t.Fatalf("got %d %v, want regressed and left to a person\n%s", code, err, out)
+	}
+}
+
+// flipAfterFirst breaks production after the first sample it takes, the baseline.
+type flipAfterFirst struct {
+	inner Signal
+	h     *health
+}
+
+func (f flipAfterFirst) Sample(ctx context.Context, window time.Duration) (Sample, error) {
+	s, err := f.inner.Sample(ctx, window)
+	f.h.broken.Store(true)
+	return s, err
+}
+
+func TestDeployHookFailure(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	r, _ := runner(t, srv.URL, "exit 7", "", nil)
+	if code, err := r.Deploy(context.Background(), "aaaaaaa"); code != ExitDeployFailed || err == nil {
+		t.Fatalf("got %d %v", code, err)
+	}
+	if code, err := r.Deploy(context.Background(), "not a sha; rm -rf /"); code != ExitError || err == nil {
+		t.Fatalf("a non-SHA was accepted: %d %v", code, err)
+	}
+}
+
+func TestRollbackByHand(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	log := filepath.Join(t.TempDir(), "hooks")
+	r, out := runner(t, srv.URL, "true", `echo "$SHA->$PREVIOUS_SHA" >> `+log, nil)
+	if err := r.Rollback(context.Background()); err == nil {
+		t.Error("rollback with no history succeeded")
+	}
+	for _, sha := range []string{"aaaaaaa", "bbbbbbb"} {
+		if code, err := r.Deploy(context.Background(), sha); code != ExitHealthy {
+			t.Fatalf("%s: %d %v\n%s", sha, code, err, out)
+		}
+	}
+	if err := r.Rollback(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Rollback(context.Background()); err == nil {
+		t.Error("a second rollback of the same release succeeded")
+	}
+	hooks, _ := os.ReadFile(log)
+	if string(hooks) != "bbbbbbb->aaaaaaa\n" {
+		t.Errorf("rollback hook ran %q", hooks)
+	}
+}

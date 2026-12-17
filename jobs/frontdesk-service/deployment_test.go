@@ -18,6 +18,6 @@ func init() {
 	slackConfig.BotUser = slackFactoryBot
 	slackConfig.BotID = "BFIXTUREBOT"
 	slackConfig.ReaderUser = slackPrimaryUser
-	slackConfig.AlwaysChannels = map[string]string{"CFIXTUREART": "project-art", "CFIXTUREISSUES": "p-issues"}
+	slackConfig.AlwaysChannels = map[string]string{"CFIXTUREART": "design-review", "CFIXTUREISSUES": "issues"}
 	teammateWalls = map[string]string{"bob": "CFIXTUREBOB", "alice": "CFIXTUREALICE", "carol": "CFIXTUREDESIGN"}
 }

@@ -14,7 +14,7 @@ factory has three services and a set of agent sessions:
 - **Web app** (`factory-ui`): where people read tasks and answer cards.
 - **Agents**: a Front desk session per person, plus one worker session per task. They follow `config/AGENTS.md` and the skills in `skills/`.
 
-Install and run: [install guide](references/install.md).
+Install and run: [install guide](references/install.md). Your deploy, rollback, health check and Slack app go in `factory.config` (install guide, Releases, health and Slack).
 
 ## Commands
 
@@ -28,6 +28,7 @@ Build first (`./setup.sh`); the binary is `dist/frontdesk-service`. With no argu
 | `tasks` | Lists tasks and their workers |
 | `ask --todo --title '<title>' <task> '<text>'` | Posts a card that waits on a person (needs `CARD_ROOT` set to the checkout) |
 | `cards` | Lists open cards: what is waiting on people |
+| `release check` / `release deploy <sha>` / `release rollback` | Checks factory.config, ships and watches a release, rolls back (skill `release`) |
 
 ## Rules agents keep
 

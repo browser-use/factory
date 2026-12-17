@@ -1,0 +1,80 @@
+package factoryconfig
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const example = `{
+  "release": {
+    "repo": "acme/shop", "branch": "main",
+    "deploy":   {"command": "./deploy.sh \"$SHA\""},
+    "rollback": {"command": "./deploy.sh \"$PREVIOUS_SHA\""}
+  },
+  "health": {"url": "https://shop.example.com/healthz", "watch_minutes": 30},
+  "slack": {"token_file": "~/.config/factory/slack-token", "channels": {"releases": "C0RELEASES", "incidents": "C0INCIDENTS"}}
+}`
+
+func TestParseExample(t *testing.T) {
+	c, err := Parse([]byte(example), "/home/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Release.AutoRollbackOn() {
+		t.Error("a rollback hook rolls back automatically unless turned off")
+	}
+	if c.Slack.TokenFile != "/home/me/.config/factory/slack-token" {
+		t.Errorf("token file %q: ~ not expanded", c.Slack.TokenFile)
+	}
+	if c.Health.WatchMinutes != 30 || c.Slack.Channels["incidents"] != "C0INCIDENTS" {
+		t.Errorf("parsed %+v %+v", c.Health, c.Slack)
+	}
+}
+
+func TestParseRefuses(t *testing.T) {
+	for name, raw := range map[string]string{
+		"typo":                  `{"relase": {}}`,
+		"no deploy":             `{"release": {"repo": "a/b"}}`,
+		"empty rollback":        `{"release": {"deploy": {"command": "x"}, "rollback": {"command": " "}}}`,
+		"auto without rollback": `{"release": {"deploy": {"command": "x"}, "auto_rollback": true}}`,
+		"bad url":               `{"health": {"url": "ftp://x"}}`,
+		"inline token":          `{"slack": {"token": "xoxb-1"}}`,
+		"two values":            `{} {}`,
+		"channel name":          `{"slack": {"token_file": "t", "channels": {"releases": "#releases"}}}`,
+	} {
+		if _, err := Parse([]byte(raw), "/h"); err == nil {
+			t.Errorf("%s: accepted %s", name, raw)
+		}
+	}
+	off, err := Parse([]byte(`{"release": {"deploy": {"command": "x"}, "rollback": {"command": "y"}, "auto_rollback": false}}`), "/h")
+	if err != nil || off.Release.AutoRollbackOn() {
+		t.Errorf("auto_rollback false: %v %v", off.Release.AutoRollbackOn(), err)
+	}
+}
+
+func TestLoadMissingIsEmpty(t *testing.T) {
+	t.Setenv("FACTORY_CONFIG", filepath.Join(t.TempDir(), "none"))
+	c, err := Load("/h")
+	if err != nil || c.Release != nil || c.Health != nil || c.Slack != nil {
+		t.Errorf("missing file: %+v %v", c, err)
+	}
+}
+
+func TestToken(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte("xoxb-test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := Slack{TokenFile: path}
+	if _, err := s.Token(); err == nil || !strings.Contains(err.Error(), "chmod 600") {
+		t.Errorf("a world-readable token was read: %v", err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := s.Token(); err != nil || token != "xoxb-test" {
+		t.Errorf("token %q %v", token, err)
+	}
+}

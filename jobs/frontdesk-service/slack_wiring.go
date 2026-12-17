@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/browser-use/factory/jobs/frontdesk-service/factory"
+	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
 	"github.com/browser-use/factory/jobs/frontdesk-service/lib/slackdata"
 	sharedtext "github.com/browser-use/factory/jobs/frontdesk-service/lib/text"
 	"github.com/browser-use/factory/jobs/frontdesk-service/plugins/slack"
@@ -47,6 +49,39 @@ var slackConfig = slack.Config{
 		}
 		return ""
 	},
+}
+
+// slackAPI is Slack's own Web API root, used with an install's own bot token.
+const slackAPI = "https://slack.com/api/"
+
+// init points Slack at the install's own app when factory.config has a slack section and no
+// integration root is set in the environment: the bot token from its file carries every call.
+func init() {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	if err := useOwnSlackApp(&slackConfig, home); err != nil {
+		log.Printf("slack: %v", err)
+	}
+}
+
+func useOwnSlackApp(cfg *slack.Config, home string) error {
+	fc, err := factoryconfig.Load(home)
+	if err != nil || fc.Slack == nil {
+		return err
+	}
+	token, err := fc.Slack.Token()
+	if err != nil {
+		return err
+	}
+	for _, api := range []*string{&cfg.BotAPI, &cfg.ReadAPI} {
+		if *api == "" {
+			*api = slackAPI
+		}
+	}
+	slack.UseToken(slackAPI, token)
+	return nil
 }
 
 func slackStateDir(home string) string { return filepath.Join(home, ".local", "state", "slack") }

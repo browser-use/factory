@@ -22,6 +22,7 @@ func TestRegisteredProcessPolicyParity(t *testing.T) {
 		{"plugins/exevms", false, "process mode is unsupported"},
 		{"plugins/github", false, "process mode is unsupported"},
 		{"plugins/alerts", false, "process mode is unsupported"},
+		{"plugins/release", false, "process mode is unsupported"},
 	}
 	var ids, registered []string
 	for _, tc := range cases {

@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 }
 
 // A fictional Slack request about star-shaped labels for an imaginary sticker album.
-const teammateLine = `{"at":"2000-01-28T02:10:03+05:30","kind":"slack","channel":"project-art","channel_id":"CFIXTUREART","ts":"949005603.000101","user":"Alice Example","user_id":"UFIXTUREALICE","aimed":true,"text":"<@UFIXTUREADMIN> please keep the glow-in-the-dark stickers readable when we enable Star Labels","link":"https://chat.example.com/archives/CFIXTUREART/p949005603000101"}`
+const teammateLine = `{"at":"2000-01-28T02:10:03+05:30","kind":"slack","channel":"design-review","channel_id":"CFIXTUREART","ts":"949005603.000101","user":"Alice Example","user_id":"UFIXTUREALICE","aimed":true,"text":"<@UFIXTUREADMIN> please keep the glow-in-the-dark stickers readable when we enable Star Labels","link":"https://chat.example.com/archives/CFIXTUREART/p949005603000101"}`
 
 // contextStream is the route's answer as a stream: a done part, then the completed response unless it fails first.
 func contextStream(answer string, completes bool) string {
@@ -63,12 +63,12 @@ func contextFixture(t *testing.T, answer string, status int) *contextFakes {
 	os.MkdirAll(slack, 0o700)
 	lines := []string{
 		teammateLine,
-		`{"at":"2000-01-03T10:00:00+05:30","kind":"slack","ts":"946874800.000103","channel":"project-art","user":"Old","aimed":true,"text":"three weeks old: star labels looked fine","link":"https://x/old"}`,
+		`{"at":"2000-01-03T10:00:00+05:30","kind":"slack","ts":"946874800.000103","channel":"design-review","user":"Old","aimed":true,"text":"three weeks old: star labels looked fine","link":"https://x/old"}`,
 		`{"at":"2000-01-27T10:00:00+05:30","kind":"slack","ts":"948947400.000104","channel":"random","user":"Someone","aimed":"false","text":"lunch is at noon","link":"https://x/lunch"}`,
 		`{"at":"2000-01-27T11:00:00+05:30","kind":"slack","ts":"948951000.000105","channel":"sticker-club","user":"Customer","aimed":"false","text":"are star labels on the sticker sheet?","link":"https://example.com/stickers"}`,
 		`{"at":"2000-01-27T12:00:00+05:30","kind":"slack","ts":"948954600.000106","channel":"eng","user":"Dev","aimed":"false","text":"check the star labels tonight","link":"https://example.com/labels"}`,
 		`{"at":"2000-01-27T12:30:00+05:30","kind":"slack","ts":"948956400.000107","channel":"eng","user":"Dev","aimed":"false","text":"the starfish mural is green","link":"https://example.com/labelspeline"}`,
-		`{"at":"2000-01-28T09:00:00+05:30","kind":"slack","ts":"947000000.000108","channel":"project-art","user":"Late","aimed":true,"text":"read late by a paused feed","link":"https://x/late"}`,
+		`{"at":"2000-01-28T09:00:00+05:30","kind":"slack","ts":"947000000.000108","channel":"design-review","user":"Late","aimed":true,"text":"read late by a paused feed","link":"https://x/late"}`,
 		`{"at":"2000-01-28T08:00:00Z","kind":"tick","text":"Hourly check"}`,
 	}
 	os.WriteFile(filepath.Join(slack, "inbox.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600)

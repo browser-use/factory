@@ -24,7 +24,7 @@ var (
 		Workspace: "example", BotID: testBotID, BotUser: testBotUser, ReaderUser: testReaderUser,
 		AlwaysChannels: map[string]string{"C7654321": "project-one", "C7654322": "project-two"},
 		LogAccount:     "example-sender", LogName: "Example Sender", Location: time.FixedZone("fixture", 19800),
-		SharedRefusal: errors.New("no shared channels; use customer-notify"),
+		SharedRefusal: errors.New("no shared channels; ask a person"),
 		StateDir: func() string {
 			home, _ := os.UserHomeDir()
 			return filepath.Join(home, ".local", "state", "slack")
