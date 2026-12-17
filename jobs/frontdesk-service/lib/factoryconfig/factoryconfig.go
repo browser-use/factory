@@ -130,11 +130,11 @@ func (c *Config) check(home string) error {
 		if !repoName.MatchString(r.Repo) || strings.TrimSpace(r.Branch) == "" || strings.ContainsAny(r.Branch, " \t\n") {
 			return errors.New("release needs repo (owner/name) and branch")
 		}
-		if err := r.Deploy.check(r, "deploy"); err != nil {
+		if err := r.Deploy.check("deploy"); err != nil {
 			return err
 		}
 		if r.Rollback != nil {
-			if err := r.Rollback.check(r, "rollback"); err != nil {
+			if err := r.Rollback.check("rollback"); err != nil {
 				return err
 			}
 		}
@@ -179,7 +179,7 @@ func (c *Config) check(home string) error {
 	return nil
 }
 
-func (h Hook) check(r *Release, name string) error {
+func (h Hook) check(name string) error {
 	switch {
 	case (strings.TrimSpace(h.Command) == "") == (h.Workflow == ""):
 		return fmt.Errorf("release.%s needs exactly one of command and workflow", name)
