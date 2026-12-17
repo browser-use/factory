@@ -92,7 +92,7 @@ func useOwnSlackApp(cfg *slack.Config, home string) error {
 		return nil
 	}
 	id, err := ownSlackIdentity(filepath.Join(slackStateDir(home), "own-app.json"), token)
-	if err != nil {
+	if id.User == "" {
 		return err
 	}
 	for _, field := range []struct {
@@ -122,8 +122,11 @@ func ownSlackIdentity(path, token string) (slackIdentity, error) {
 	sum := sha256.Sum256([]byte(token))
 	key := hex.EncodeToString(sum[:])
 	var id slackIdentity
-	if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &id) == nil && id.Token == key { //nolint:gosec // our own state file
-		return id, nil
+	// trusted only when no one else can have written it
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 == 0 {
+		if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &id) == nil && id.Token == key { //nolint:gosec // our own state file
+			return id, nil
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -132,8 +135,11 @@ func ownSlackIdentity(path, token string) (slackIdentity, error) {
 		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
 	}
 	u, err := url.Parse(jstr(answer, "url"))
+	if err != nil {
+		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
+	}
 	workspace, ok := strings.CutSuffix(u.Hostname(), ".slack.com")
-	if err != nil || !ok || jstr(answer, "user_id") == "" || jstr(answer, "bot_id") == "" {
+	if !ok || jstr(answer, "user_id") == "" || jstr(answer, "bot_id") == "" {
 		return slackIdentity{}, errors.New("auth.test: the token is not a bot token")
 	}
 	id = slackIdentity{Token: key, User: jstr(answer, "user_id"), BotID: jstr(answer, "bot_id"), Team: jstr(answer, "team_id"), Workspace: workspace}
@@ -141,10 +147,14 @@ func ownSlackIdentity(path, token string) (slackIdentity, error) {
 	if err != nil {
 		return id, err
 	}
+	// the identity is good even if it cannot be kept; the next start asks again
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return id, err
 	}
-	return id, os.WriteFile(path, raw, 0o600)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		return id, err
+	}
+	return id, os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
 }
 
 func slackStateDir(home string) string { return filepath.Join(home, ".local", "state", "slack") }
