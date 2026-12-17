@@ -14,6 +14,9 @@ var tokens sync.Map
 func UseToken(api, token string) { tokens.Store(api, token) }
 
 func authorize(req *http.Request) {
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
 	tokens.Range(func(api, token any) bool {
 		if strings.HasPrefix(req.URL.String(), api.(string)) {
 			req.Header.Set("Authorization", "Bearer "+token.(string))

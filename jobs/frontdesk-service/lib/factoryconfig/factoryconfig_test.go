@@ -36,9 +36,11 @@ func TestParseExample(t *testing.T) {
 func TestParseRefuses(t *testing.T) {
 	for name, raw := range map[string]string{
 		"typo":                  `{"relase": {}}`,
-		"no deploy":             `{"release": {"repo": "a/b"}}`,
-		"empty rollback":        `{"release": {"deploy": {"command": "x"}, "rollback": {"command": " "}}}`,
-		"auto without rollback": `{"release": {"deploy": {"command": "x"}, "auto_rollback": true}}`,
+		"no deploy":             `{"release": {"repo": "a/b", "branch": "main"}}`,
+		"no repo":               `{"release": {"branch": "main", "deploy": {"command": "x"}}}`,
+		"empty rollback":        `{"release": {"repo": "a/b", "branch": "main", "deploy": {"command": "x"}, "rollback": {"command": " "}}}`,
+		"auto without rollback": `{"release": {"repo": "a/b", "branch": "main", "deploy": {"command": "x"}, "auto_rollback": true}}`,
+		"null":                  `null`,
 		"bad url":               `{"health": {"url": "ftp://x"}}`,
 		"too short a watch":     `{"health": {"url": "https://x", "watch_minutes": 10}}`,
 		"inline token":          `{"slack": {"token": "xoxb-1"}}`,
@@ -49,7 +51,7 @@ func TestParseRefuses(t *testing.T) {
 			t.Errorf("%s: accepted %s", name, raw)
 		}
 	}
-	off, err := Parse([]byte(`{"release": {"deploy": {"command": "x"}, "rollback": {"command": "y"}, "auto_rollback": false}}`), "/h")
+	off, err := Parse([]byte(`{"release": {"repo": "a/b", "branch": "main", "deploy": {"command": "x"}, "rollback": {"command": "y"}, "auto_rollback": false}}`), "/h")
 	if err != nil || off.Release.AutoRollbackOn() {
 		t.Errorf("auto_rollback false: %v %v", off.Release.AutoRollbackOn(), err)
 	}
@@ -65,7 +67,10 @@ func TestLoadMissingIsEmpty(t *testing.T) {
 
 func TestToken(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(path, []byte("xoxb-test\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("xoxb-test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil { // explicit: WriteFile is subject to the umask
 		t.Fatal(err)
 	}
 	s := Slack{TokenFile: path}
@@ -77,5 +82,22 @@ func TestToken(t *testing.T) {
 	}
 	if token, err := s.Token(); err != nil || token != "xoxb-test" {
 		t.Errorf("token %q %v", token, err)
+	}
+}
+
+func TestLoadRefusesAConfigOthersCanWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "factory.config")
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FACTORY_CONFIG", path)
+	if _, err := Load("/h"); err != nil {
+		t.Fatalf("a private config: %v", err)
+	}
+	if err := os.Chmod(path, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load("/h"); err == nil || !strings.Contains(err.Error(), "chmod 600") {
+		t.Errorf("a world-writable config was loaded: %v", err)
 	}
 }

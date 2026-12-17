@@ -25,6 +25,17 @@ func TestOwnSlackAppCarriesItsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("FACTORY_CONFIG", "")
+	var auths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auths = append(auths, r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(`{"ok":true,"url":"https://acme.slack.com/","team_id":"T1","user_id":"UBOT","bot_id":"BBOT"}`))
+	}))
+	defer srv.Close()
+	defer func(api string) { slackAPI = api }(slackAPI)
+	slackAPI = srv.URL + "/api/"
+	defer func(team string) { ourSlackTeam = team }(ourSlackTeam)
+	ourSlackTeam = ""
+
 	var cfg slack.Config
 	if err := useOwnSlackApp(&cfg, home); err != nil {
 		t.Fatal(err)
@@ -32,19 +43,18 @@ func TestOwnSlackAppCarriesItsToken(t *testing.T) {
 	if cfg.BotAPI != slackAPI || cfg.ReadAPI != slackAPI {
 		t.Fatalf("APIs %q %q, want Slack's own", cfg.BotAPI, cfg.ReadAPI)
 	}
-
-	var got string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Get("Authorization")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer srv.Close()
-	slack.UseToken(srv.URL+"/api/", "xoxb-own")
-	if _, err := (slack.Config{ReadAPI: srv.URL + "/api/"}).NewReader().Call(context.Background(), "auth.test", nil); err != nil {
+	if cfg.BotUser != "UBOT" || cfg.BotID != "BBOT" || cfg.Workspace != "acme" || ourSlackTeam != "T1" {
+		t.Errorf("identity %q %q %q %q", cfg.BotUser, cfg.BotID, cfg.Workspace, ourSlackTeam)
+	}
+	if _, err := cfg.NewReader().Call(context.Background(), "auth.test", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got != "Bearer xoxb-own" {
-		t.Errorf("Authorization = %q", got)
+	if len(auths) != 2 || auths[0] != "Bearer xoxb-own" || auths[1] != "Bearer xoxb-own" {
+		t.Errorf("Authorization headers %q, want the token from the file on each call", auths)
+	}
+	// a second start reads the identity from its cache
+	if err := useOwnSlackApp(&slack.Config{}, home); err != nil || len(auths) != 2 {
+		t.Errorf("identity asked again: %v, %d calls", err, len(auths))
 	}
 }
 

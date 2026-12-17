@@ -22,7 +22,7 @@ func worse(before, now Sample) bool {
 	if now.LatencyP95 >= before.LatencyP95+latencyRise && now.LatencyP95 >= 2*before.LatencyP95 {
 		return true
 	}
-	return before.Volume >= 100 && now.Volume*2 < before.Volume
+	return before.Volume >= 100 && now.Volume*2 <= before.Volume
 }
 
 // typical is the median of each metric over the same window after earlier releases.

@@ -97,7 +97,7 @@ func (h *health) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 
 func runner(t *testing.T, url, deploy, rollback string, auto *bool) (*Runner, *bytes.Buffer) {
 	t.Helper()
-	cfg := factoryconfig.Config{Release: &factoryconfig.Release{Deploy: factoryconfig.Hook{Command: deploy}, AutoRollback: auto}}
+	cfg := factoryconfig.Config{Release: &factoryconfig.Release{Repo: "acme/shop", Branch: "main", Deploy: factoryconfig.Hook{Command: deploy}, AutoRollback: auto}}
 	if rollback != "" {
 		cfg.Release.Rollback = &factoryconfig.Hook{Command: rollback}
 	}
@@ -245,7 +245,7 @@ func TestUnsavedHistoryIsNotAPlainSuccess(t *testing.T) {
 	cfg := filepath.Join(home, "factory.config")
 	history := filepath.Join(home, ".local", "state", "factory", "releases.jsonl")
 	// the deploy makes the history path a directory, so the record cannot be appended
-	deploy := `{"release": {"deploy": {"command": "mkdir -p ` + history + `"}}, "health": {"url": "` + srv.URL + `", "watch_minutes": 15}}`
+	deploy := `{"release": {"repo": "acme/shop", "branch": "main", "deploy": {"command": "mkdir -p ` + history + `"}}, "health": {"url": "` + srv.URL + `", "watch_minutes": 15}}`
 	if err := os.WriteFile(cfg, []byte(deploy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -271,5 +271,32 @@ func TestWatchRoundsUpToWholeWindows(t *testing.T) {
 	}
 	if past, _ := r.read(); len(past[0].Windows) != 4 {
 		t.Errorf("took %d windows, want 4 to cover the whole watch", len(past[0].Windows))
+	}
+}
+
+func TestARolledBackReleaseDoesNotExcuseTheNext(t *testing.T) {
+	h := &health{}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	r, out := runner(t, srv.URL, "true", "true", nil)
+	if code, _ := r.Deploy(context.Background(), "aaaaaaa"); code != ExitHealthy {
+		t.Fatalf("first:\n%s", out)
+	}
+	for _, sha := range []string{"bbbbbbb", "ccccccc"} {
+		h.broken.Store(false)
+		r.Signal = flipAfterFirst{inner: URLSignal{URL: srv.URL, Every: 2 * time.Millisecond}, h: h}
+		if code, err := r.Deploy(context.Background(), sha); code != ExitRolledBack {
+			t.Fatalf("%s: %d %v, want rolled back\n%s", sha, code, err, out)
+		}
+	}
+}
+
+func TestCancelledProbeIsNotAFailure(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := (URLSignal{URL: srv.URL}).Sample(ctx, time.Second); err == nil {
+		t.Error("a cancelled sample returned a result")
 	}
 }

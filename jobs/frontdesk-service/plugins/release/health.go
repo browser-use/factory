@@ -42,7 +42,11 @@ func (u URLSignal) Sample(ctx context.Context, window time.Duration) (Sample, er
 	failed := 0
 	for {
 		start := time.Now()
-		if !u.probe(ctx, client) {
+		healthy := u.probe(ctx, client)
+		if ctx.Err() != nil { // a cancelled probe is not a failed one
+			return Sample{}, ctx.Err()
+		}
+		if !healthy {
 			failed++
 		}
 		latencies = append(latencies, time.Since(start))
@@ -75,7 +79,7 @@ func (u URLSignal) probe(ctx context.Context, client *http.Client) bool {
 	if err != nil {
 		return false
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 	_ = resp.Body.Close()
-	return resp.StatusCode >= 200 && resp.StatusCode < 300
+	return err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 // a body cut off is a failure too
 }

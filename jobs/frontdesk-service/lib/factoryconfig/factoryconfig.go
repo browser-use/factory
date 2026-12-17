@@ -19,7 +19,10 @@ import (
 	"strings"
 )
 
-var channelID = regexp.MustCompile(`^[CG][A-Z0-9]{6,}$`)
+var (
+	channelID = regexp.MustCompile(`^[CG][A-Z0-9]{6,}$`)
+	repoName  = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+)
 
 // Config is the whole file. Every section is optional; a missing one turns its feature off.
 type Config struct {
@@ -63,12 +66,21 @@ func Path(home string) string {
 	return filepath.Join(home, ".config", "factory", "factory.config")
 }
 
-// Load reads and checks the file. A missing file is an empty Config, not an error.
+// Load reads and checks the file. A missing file is an empty Config, not an error. The file
+// names commands the factory runs, so only its owner may be able to change it.
 func Load(home string) (Config, error) {
-	raw, err := os.ReadFile(Path(home))
+	path := Path(home)
+	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return Config{}, nil
 	}
+	if err != nil {
+		return Config{}, err
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		return Config{}, fmt.Errorf("factory.config: %s must be writable only by its owner (chmod 600)", path)
+	}
+	raw, err := os.ReadFile(path) //nolint:gosec // the install's own config path
 	if err != nil {
 		return Config{}, err
 	}
@@ -77,6 +89,9 @@ func Load(home string) (Config, error) {
 
 // Parse decodes and checks the file's contents. Unknown fields are refused, so a typo is not silently ignored.
 func Parse(raw []byte, home string) (Config, error) {
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		return Config{}, errors.New("factory.config: must be a JSON object")
+	}
 	var c Config
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -94,6 +109,9 @@ func Parse(raw []byte, home string) (Config, error) {
 
 func (c *Config) check(home string) error {
 	if r := c.Release; r != nil {
+		if !repoName.MatchString(r.Repo) || r.Branch == "" {
+			return errors.New("release needs repo (owner/name) and branch")
+		}
 		if strings.TrimSpace(r.Deploy.Command) == "" {
 			return errors.New("release.deploy.command is required")
 		}
