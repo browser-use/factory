@@ -68,7 +68,7 @@ func TestConfigWizardSetsAndChecks(t *testing.T) {
 	if code != 1 {
 		t.Errorf("check passed with two channel problems:\n%s", out)
 	}
-	for _, want := range []string{"ok    deploy: ./deploy.sh", "ok    health now:", "ok    Slack bot UBOT in acme.slack.com",
+	for _, want := range []string{"ok    deploy: ./deploy.sh (a command: check shows it but does not run it)", "ok    health now:", "ok    Slack bot UBOT in acme.slack.com",
 		"ok    channel releases: #releases", "FIX   channel general (C0OUTSIDE): the bot is not in it", "/invite @UBOT",
 		"FIX   channel gone (C0MISSING)"} {
 		if !strings.Contains(out, want) {

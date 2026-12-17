@@ -271,7 +271,7 @@ func hookText(h factoryconfig.Hook, rel factoryconfig.Release) string {
 	if h.Workflow != "" {
 		return fmt.Sprintf("workflow %s in %s on %s", h.Workflow, rel.Repo, rel.Branch)
 	}
-	return h.Command
+	return h.Command + " (a command: check shows it but does not run it)"
 }
 
 func (r *Runner) release() (factoryconfig.Release, error) {

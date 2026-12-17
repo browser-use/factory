@@ -329,7 +329,7 @@ func TestCheckShowsTheHooks(t *testing.T) {
 	if err := r.Check(context.Background()); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{"deploy: workflow deploy.yml in acme/shop on main", "rollback: ./rollback.sh (automatic: true)"} {
+	for _, want := range []string{"deploy: workflow deploy.yml in acme/shop on main", "rollback: ./rollback.sh (a command: check shows it but does not run it) (automatic: true)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
