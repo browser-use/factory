@@ -123,7 +123,12 @@ func readPrivate(path string, deny os.FileMode) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&deny != 0 || !ownedByUs(info) || !ourDir(filepath.Dir(path)) {
+	// the directory of the path given, and of the file a link there leads to
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&deny != 0 || !ownedByUs(info) || !ourDir(filepath.Dir(path)) || !ourDir(filepath.Dir(real)) {
 		return nil, errNotPrivate
 	}
 	return io.ReadAll(f)

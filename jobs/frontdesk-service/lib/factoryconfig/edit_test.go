@@ -187,3 +187,26 @@ func TestConfigInASharedDirectoryIsNotTrusted(t *testing.T) {
 		t.Error("loaded a config from a directory anyone can change")
 	}
 }
+
+func TestALinkIntoASharedDirectoryIsNotTrusted(t *testing.T) {
+	home := t.TempDir()
+	shared := filepath.Join(home, "shared")
+	if err := os.Mkdir(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(shared, "real.config")
+	if err := os.WriteFile(target, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(home, "factory.config")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FACTORY_CONFIG", link)
+	if _, err := Load(home); err == nil {
+		t.Error("followed a link into a directory anyone can change")
+	}
+}

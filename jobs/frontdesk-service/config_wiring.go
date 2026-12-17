@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -39,9 +40,12 @@ func configCommand(home string, args []string, stdin io.Reader, stdout, stderr i
 		err = factoryconfig.Unset(home, args[1:])
 	case len(args) == 2 && args[0] == "secret":
 		if f, ok := stdin.(*os.File); ok && isTerminal(f) {
-			stdin = readHidden(ctx, f, stderr)
+			stdin, err = readHidden(ctx, f, stderr)
 		}
 		var path string
+		if err != nil {
+			break
+		}
 		if path, err = factoryconfig.WriteSecret(home, args[1], stdin); err == nil {
 			_, _ = fmt.Fprintln(stdout, path)
 		}
@@ -143,17 +147,30 @@ func isTerminal(f *os.File) bool {
 }
 
 // readHidden asks for a secret on the terminal with echo off, so it shows neither on screen nor in
-// scrollback, and returns the line typed or pasted.
-func readHidden(ctx context.Context, tty *os.File, prompt io.Writer) io.Reader {
-	stty := func(arg string) {
-		cmd := exec.CommandContext(context.WithoutCancel(ctx), "stty", arg) //nolint:gosec // a fixed stty mode; echo must come back even after Ctrl-C
+// scrollback, and returns the line typed or pasted. Echo is always turned back on, and Ctrl-C stops
+// the wait at once without saving anything.
+func readHidden(ctx context.Context, tty *os.File, prompt io.Writer) (io.Reader, error) {
+	stty := func(arg string) error {
+		cmd := exec.CommandContext(context.WithoutCancel(ctx), "stty", arg) //nolint:gosec // a fixed stty mode
 		cmd.Stdin = tty
-		_ = cmd.Run()
+		return cmd.Run()
 	}
-	stty("-echo")
-	defer stty("echo")
+	if err := stty("-echo"); err != nil {
+		return nil, fmt.Errorf("cannot hide what you paste (stty: %w); pipe the secret in instead", err)
+	}
+	defer func() { _ = stty("echo") }()
 	_, _ = fmt.Fprint(prompt, "Paste the secret, then press Enter: ")
-	line, _ := bufio.NewReader(tty).ReadString('\n')
-	_, _ = fmt.Fprintln(prompt)
-	return strings.NewReader(line)
+	read := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(tty).ReadString('\n')
+		read <- line
+	}()
+	select {
+	case line := <-read:
+		_, _ = fmt.Fprintln(prompt)
+		return strings.NewReader(line), nil
+	case <-ctx.Done():
+		_, _ = fmt.Fprintln(prompt)
+		return nil, errors.New("stopped; nothing saved")
+	}
 }
