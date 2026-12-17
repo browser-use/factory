@@ -23,6 +23,8 @@ var (
 	channelID   = regexp.MustCompile(`^[CG][A-Z0-9]{6,}$`)
 	datadogSite = regexp.MustCompile(`^([a-z0-9]+\.)?(datadoghq\.(com|eu)|ddog-gov\.com)$`)
 	repoName    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	// workflowFile starts with a letter or digit, so neither a flag nor . or ..
+	workflowFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$`)
 )
 
 // Config is the whole file. Every section is optional; a missing one turns its feature off.
@@ -183,9 +185,7 @@ func (h Hook) check(r *Release, name string) error {
 		return fmt.Errorf("release.%s needs exactly one of command and workflow", name)
 	case h.Workflow == "" && len(h.Inputs) > 0:
 		return fmt.Errorf("release.%s.inputs go with a workflow", name)
-	case h.Workflow != "" && (!repoName.MatchString(r.Repo) || r.Branch == ""):
-		return fmt.Errorf("release.%s.workflow needs release.repo (owner/name) and release.branch", name)
-	case strings.ContainsAny(h.Workflow, "/\\") || strings.HasPrefix(h.Workflow, "-"):
+	case h.Workflow != "" && !workflowFile.MatchString(h.Workflow):
 		return fmt.Errorf("release.%s.workflow is a file name in .github/workflows, such as deploy.yml", name)
 	}
 	return nil
@@ -197,24 +197,30 @@ func (r Release) AutoRollbackOn() bool {
 }
 
 // Token reads the Slack bot token from its file, which must be private to the install's user.
-func (s Slack) Token() (string, error) { return Secret(s.TokenFile) }
+func (s Slack) Token() (string, error) {
+	token, err := Secret(s.TokenFile)
+	if err != nil {
+		return "", fmt.Errorf("slack token: %w", err)
+	}
+	return token, nil
+}
 
 // Secret reads a secret from a file that only its owner can read.
 func Secret(path string) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", fmt.Errorf("secret: %w", err)
+		return "", err
 	}
 	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("secret: %s must be readable only by its owner (chmod 600)", path)
+		return "", fmt.Errorf("%s must be readable only by its owner (chmod 600)", path)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // a secret file the install's own config names
 	if err != nil {
-		return "", fmt.Errorf("secret: %w", err)
+		return "", err
 	}
 	value := strings.TrimSpace(string(raw))
 	if value == "" {
-		return "", fmt.Errorf("secret: %s is empty", path)
+		return "", fmt.Errorf("%s is empty", path)
 	}
 	return value, nil
 }

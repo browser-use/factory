@@ -12,15 +12,19 @@ import (
 	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
 )
 
-// fakeGH writes a gh stand-in that logs its arguments and answers run list with one run created now.
+// fakeGH writes a gh stand-in that logs its arguments. Run 7, an unrelated run created a moment
+// ago, is listed all along; run 42 appears once the workflow is dispatched.
 func fakeGH(t *testing.T, watchExit int) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
 	created := time.Now().UTC().Format(time.RFC3339)
+	unrelated := `{"databaseId":7,"createdAt":"` + created + `"}`
+	ours := `{"databaseId":42,"createdAt":"` + created + `"}`
 	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + log + "\n" +
 		"case \"$1 $2\" in\n" +
-		"'run list') echo '[{\"databaseId\":7,\"createdAt\":\"2000-01-01T00:00:00Z\"},{\"databaseId\":42,\"createdAt\":\"" + created + "\"}]' ;;\n" +
+		"'workflow run') touch " + dir + "/dispatched ;;\n" +
+		"'run list') if [ -e " + dir + "/dispatched ]; then echo '[" + unrelated + "," + ours + "]'; else echo '[" + unrelated + "]'; fi ;;\n" +
 		"'run watch') exit " + map[bool]string{true: "0", false: "1"}[watchExit == 0] + " ;;\n" +
 		"esac\n"
 	path := filepath.Join(dir, "gh")
@@ -34,14 +38,16 @@ func TestWorkflowHook(t *testing.T) {
 	gh, log := fakeGH(t, 0)
 	out := &bytes.Buffer{}
 	r := &Runner{Config: factoryconfig.Config{Release: &factoryconfig.Release{Repo: "acme/shop", Branch: "main"}}, GH: gh, Out: out, Now: time.Now}
-	hook := factoryconfig.Hook{Workflow: "deploy.yml", Inputs: map[string]string{"ref": "$SHA", "back": "$PREVIOUS_SHA", "note": "$HOME; rm -rf /"}}
+	hook := factoryconfig.Hook{Workflow: "deploy.yml", Inputs: map[string]string{"ref": "$SHA", "back": "$PREVIOUS_SHA", "note": "${HOME} $$ $9; rm -rf /"}}
 	if err := r.run(context.Background(), hook, "abc1234", "def5678"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	calls, _ := os.ReadFile(log)
+	list := "run list --repo acme/shop --workflow deploy.yml --branch main --event workflow_dispatch --limit 20 --json databaseId,createdAt"
 	want := []string{
-		"workflow run deploy.yml --repo acme/shop --ref main -f back=def5678 -f note=$HOME; rm -rf / -f ref=abc1234",
-		"run list --repo acme/shop --workflow deploy.yml --branch main --event workflow_dispatch --limit 10 --json databaseId,createdAt",
+		list,
+		"workflow run deploy.yml --repo acme/shop --ref main -f back=def5678 -f note=${HOME} $$ $9; rm -rf / -f ref=abc1234",
+		list,
 		"run watch 42 --repo acme/shop --exit-status --interval 15",
 	}
 	if got := strings.Split(strings.TrimSpace(string(calls)), "\n"); strings.Join(got, "\n") != strings.Join(want, "\n") {

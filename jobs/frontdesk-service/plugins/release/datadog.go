@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
@@ -15,8 +16,8 @@ import (
 
 // DatadogSignal reads health from three metric queries in the install's Datadog account.
 // It observes the window that starts when Sample is called, then waits out Datadog's
-// ingestion delay before it reads, so the window it judges is complete. A Sample called
-// right after another continues from where that window ended, so a watch has no gaps.
+// ingestion delay before it reads, so the window it judges is complete. Each Sample continues
+// from where the last one ended, so a watch has no gaps; Restart starts afresh (after a deploy).
 type DatadogSignal struct {
 	Config   factoryconfig.Datadog
 	API      string        // https://api.<site>/ when empty
@@ -42,6 +43,9 @@ func NewDatadogSignal(cfg factoryconfig.Datadog) (*DatadogSignal, error) {
 	return &DatadogSignal{Config: cfg, Lag: 2 * time.Minute, apiKey: api, appKey: app}, nil
 }
 
+// Restart makes the next window start when it is sampled, not where the last one ended.
+func (d *DatadogSignal) Restart() { d.next = time.Time{} }
+
 func (d *DatadogSignal) Sample(ctx context.Context, window time.Duration) (Sample, error) {
 	now, sleep := d.timeNow, d.sleepFor
 	if now == nil {
@@ -54,7 +58,7 @@ func (d *DatadogSignal) Sample(ctx context.Context, window time.Duration) (Sampl
 	if window == 0 { // a check: the last five minutes, now
 		from, window = from.Add(-5*time.Minute-d.Lag), 5*time.Minute
 	} else {
-		if !d.next.IsZero() && from.Sub(d.next) <= d.Lag+10*time.Second {
+		if !d.next.IsZero() {
 			from = d.next // straight after the last window: no gap
 		}
 		if err := sleep(ctx, from.Add(window+d.Lag).Sub(now())); err != nil {
@@ -129,7 +133,9 @@ func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time,
 		return 0, fmt.Errorf("datadog query: %w", err)
 	}
 	if answer.Status != "ok" {
-		return 0, fmt.Errorf("datadog query: %s %s", answer.Status, answer.Error)
+		// Datadog's own words, with the keys cut out in case it echoes them
+		reason := strings.NewReplacer(d.apiKey, "[key]", d.appKey, "[key]").Replace(answer.Status + " " + answer.Error)
+		return 0, fmt.Errorf("datadog query: %s", reason)
 	}
 	total := 0.0
 	for _, series := range answer.Series {

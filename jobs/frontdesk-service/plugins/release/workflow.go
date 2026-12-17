@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
@@ -33,22 +33,17 @@ func (r *Runner) dispatch(ctx context.Context, hook factoryconfig.Hook, sha, pre
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		value := os.Expand(hook.Inputs[k], func(name string) string {
-			switch name {
-			case "SHA":
-				return sha
-			case "PREVIOUS_SHA":
-				return previous
-			}
-			return "$" + name
-		})
+		value := strings.NewReplacer("$PREVIOUS_SHA", previous, "$SHA", sha).Replace(hook.Inputs[k])
 		args = append(args, "-f", k+"="+value)
 	}
-	started := r.Now().Add(-5 * time.Second) // GitHub's clock may run a little behind ours
+	before, err := r.listRuns(ctx, gh, rel, hook.Workflow)
+	if err != nil {
+		return err
+	}
 	if err := r.gh(ctx, gh, nil, args...); err != nil {
 		return fmt.Errorf("dispatching %s: %w", hook.Workflow, err)
 	}
-	id, err := r.findRun(ctx, gh, rel, hook.Workflow, started)
+	id, err := r.findRun(ctx, gh, rel, hook.Workflow, before)
 	if err != nil {
 		return err
 	}
@@ -56,32 +51,49 @@ func (r *Runner) dispatch(ctx context.Context, hook factoryconfig.Hook, sha, pre
 	return r.gh(ctx, gh, nil, "run", "watch", strconv.FormatInt(id, 10), "--repo", rel.Repo, "--exit-status", "--interval", "15")
 }
 
-func (r *Runner) findRun(ctx context.Context, gh string, rel factoryconfig.Release, workflow string, after time.Time) (int64, error) {
+type workflowRun struct {
+	ID        int64     `json:"databaseId"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// listRuns lists the workflow's latest dispatched runs on the release branch.
+func (r *Runner) listRuns(ctx context.Context, gh string, rel factoryconfig.Release, workflow string) ([]workflowRun, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	err := r.gh(ctx, gh, &out, "run", "list", "--repo", rel.Repo, "--workflow", workflow, "--branch", rel.Branch,
+		"--event", "workflow_dispatch", "--limit", "20", "--json", "databaseId,createdAt")
+	if err != nil {
+		return nil, fmt.Errorf("listing %s runs: %w", workflow, err)
+	}
+	var runs []workflowRun
+	if err := json.Unmarshal(out.Bytes(), &runs); err != nil {
+		return nil, fmt.Errorf("listing %s runs: %w", workflow, err)
+	}
+	return runs, nil
+}
+
+// findRun waits for the run the dispatch started: the oldest one that was not there before it.
+// A run someone else dispatches in the same moment cannot be told apart, so releases run one at a time.
+func (r *Runner) findRun(ctx context.Context, gh string, rel factoryconfig.Release, workflow string, before []workflowRun) (int64, error) {
+	seen := map[int64]bool{}
+	for _, run := range before {
+		seen[run.ID] = true
+	}
 	deadline := time.Now().Add(findRunFor)
 	for {
-		var out bytes.Buffer
-		err := r.gh(ctx, gh, &out, "run", "list", "--repo", rel.Repo, "--workflow", workflow, "--branch", rel.Branch,
-			"--event", "workflow_dispatch", "--limit", "10", "--json", "databaseId,createdAt")
+		runs, err := r.listRuns(ctx, gh, rel, workflow)
 		if err != nil {
-			return 0, fmt.Errorf("finding the %s run: %w", workflow, err)
+			return 0, err
 		}
-		var runs []struct {
-			ID        int64     `json:"databaseId"`
-			CreatedAt time.Time `json:"createdAt"`
-		}
-		if err := json.Unmarshal(out.Bytes(), &runs); err != nil {
-			return 0, fmt.Errorf("finding the %s run: %w", workflow, err)
-		}
-		// the oldest run created since the dispatch is ours: one release runs at a time
-		var found int64
-		var at time.Time
-		for _, run := range runs {
-			if !run.CreatedAt.Before(after) && (found == 0 || run.CreatedAt.Before(at)) {
-				found, at = run.ID, run.CreatedAt
+		var found *workflowRun
+		for i, run := range runs {
+			if !seen[run.ID] && (found == nil || run.CreatedAt.Before(found.CreatedAt)) {
+				found = &runs[i]
 			}
 		}
-		if found != 0 {
-			return found, nil
+		if found != nil {
+			return found.ID, nil
 		}
 		if time.Now().After(deadline) {
 			return 0, errors.New("the dispatched " + workflow + " run did not appear")

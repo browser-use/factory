@@ -126,6 +126,9 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 		}
 	}
 	recent := healthy[max(0, len(healthy)-pastDeploys):]
+	if s, ok := r.Signal.(interface{ Restart() }); ok {
+		s.Restart() // the first window starts after the deploy, not where the baseline ended
+	}
 	windows := int((r.Watch + r.Window - 1) / r.Window) // whole windows covering the whole watch
 	for range max(confirmAfter, windows) {              // never too few to confirm a regression
 		w, err := r.Signal.Sample(ctx, r.Window)

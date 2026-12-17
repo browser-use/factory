@@ -98,11 +98,25 @@ func TestDatadogWindowsHaveNoGaps(t *testing.T) {
 		}
 	}
 	clock = clock.Add(10 * time.Minute) // a deploy
+	d.Restart()
 	if _, err := d.Sample(context.Background(), 5*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	want := []int64{1_000_000, 1_000_300, 1_000_000 + 300 + 300 + 120 + 600}
 	if len(froms) != 3 || froms[0] != want[0] || froms[1] != want[1] || froms[2] != want[2] {
 		t.Errorf("windows start at %v, want %v", froms, want)
+	}
+}
+
+func TestDatadogErrorNeverShowsTheKeys(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"error","error":"bad key ` + r.Header.Get("DD-API-KEY") + ` / ` + r.Header.Get("DD-APPLICATION-KEY") + `"}`))
+	}))
+	defer srv.Close()
+	d := &DatadogSignal{Config: factoryconfig.Datadog{Requests: "r", Errors: "e"}, API: srv.URL + "/", apiKey: "secret-api", appKey: "secret-app",
+		sleepFor: func(context.Context, time.Duration) error { return nil }}
+	_, err := d.Sample(context.Background(), time.Minute)
+	if err == nil || strings.Contains(err.Error(), "secret-") || !strings.Contains(err.Error(), "bad key") {
+		t.Errorf("error %v", err)
 	}
 }
