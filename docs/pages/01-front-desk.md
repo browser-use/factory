@@ -5,7 +5,7 @@ description: One Go service with a small core for tasks, cards, approvals and se
 
 The binary is `frontdesk-service`. Its core keeps tasks, cards and the approvals ledger in one SQLite file and reads chat history from the Front desk sessions' transcripts; plugins connect it to GitHub, Slack, the agent broker, VMs, alerts, usage and your own release hooks. Leave an integration unconfigured and its plugin stays off.
 
-![The gate signs requests and agents use the CLI; both reach the Front desk core, which keeps tasks, cards, the ledger and sessions; optional plugins connect it to GitHub, Slack, the agent broker, VMs, alerts and usage.](./diagrams/front-desk.svg)
+![The gate signs requests and agents use the CLI; both reach the Front desk core, which keeps tasks, cards, the ledger and sessions; optional plugins (six of the seven shown) connect it to GitHub, Slack, the agent broker, VMs, alerts and usage.](./diagrams/front-desk.svg)
 
 ## The core
 
@@ -24,12 +24,12 @@ go run ./cmd/frontdesk-service serve
 | Plugin | What it does | Turn it on with |
 | --- | --- | --- |
 | `github` | Reads pull requests, checks and deploys; takes webhooks | `FRONTDESK_GITHUB_ORG` and `GH_TOKEN` |
-| `slack` | Posts as a bot and reads the conversations you pick | Your Slack app's bot token in `factory.config`, or `FRONTDESK_SLACK_*` |
+| `slack` | Posts as a bot and reads the conversations you pick | `slack.token_file` in `factory.config`, naming an owner-only file with your Slack app's bot token, or `FRONTDESK_SLACK_*` |
 | `crosstalk` | Talks to the [agent broker](./broker) | `FRONTDESK_CROSSTALK_URL` and a token file |
 | `exevms` | Lists task VMs, watches their load, cleans up finished ones | `FRONTDESK_VM_*` |
 | `alerts` | Raises alerts and closes each only when its check passes | Nothing: built in |
 | `usage` | Records LLM tokens and estimated spend | Nothing: built in |
-| `release` | Runs your deploy and rollback hooks and watches health after each release | `release` and `health` in `factory.config` |
+| `release` | Runs your deploy and rollback hooks and watches health after each release | `release` (`repo`, `branch`, `deploy`) and `health` in `factory.config`; every field is in the [install guide](https://github.com/browser-use/factory/blob/main/skills/factory/references/install.md) |
 
 Every setting is in the [service README](https://github.com/browser-use/factory/blob/main/jobs/frontdesk-service/README.md).
 
