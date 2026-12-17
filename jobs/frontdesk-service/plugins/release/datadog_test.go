@@ -20,8 +20,10 @@ func TestDatadogSignal(t *testing.T) {
 			return
 		}
 		q := r.URL.Query()
-		if q.Get("to") == "" || q.Get("from") == "" {
-			t.Errorf("query without its window: %s", r.URL.RawQuery)
+		from, _ := strconv.ParseInt(q.Get("from"), 10, 64)
+		to, _ := strconv.ParseInt(q.Get("to"), 10, 64)
+		if to-from != 300 || (from != 1_000_000 && from != 1_000_300 && from != 1_000_000-360) {
+			t.Errorf("window %d..%d", from, to)
 		}
 		queries = append(queries, q.Get("query"))
 		switch {

@@ -50,9 +50,12 @@ func TestWorkflowHookFollowsTheRunItStarted(t *testing.T) {
 }
 
 func TestWorkflowHookFailedRun(t *testing.T) {
-	gh, _ := fakeGH(t, created, 1)
+	gh, log := fakeGH(t, created, 1)
 	if err := workflowRunner(gh).run(context.Background(), factoryconfig.Hook{Workflow: "deploy.yml"}, "abc1234", ""); err == nil {
 		t.Error("a failed run passed")
+	}
+	if calls, _ := os.ReadFile(log); !strings.HasSuffix(strings.TrimSpace(string(calls)), "run watch 42 --repo acme/shop --exit-status --interval 15") {
+		t.Errorf("the failure did not come from following run 42:\n%s", calls)
 	}
 }
 

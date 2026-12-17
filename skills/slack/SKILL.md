@@ -9,7 +9,7 @@ connectors: []
 
 ## Setup
 The factory talks to Slack only through the install's own Slack app, never a person's account.
-- Create a Slack app in your workspace, add a bot user with the scopes `chat:write`, `channels:history`, `channels:read`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `mpim:history`, `mpim:read`, `users:read` and `reactions:write`, install it, and invite the bot to the channels it uses.
+- Create a Slack app in your workspace, add a bot user with the scopes `chat:write`, `files:write`, `channels:history`, `channels:read`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `mpim:history`, `mpim:read`, `users:read` and `reactions:write`, install it, and invite the bot to the channels it uses.
 - Save the bot token (`xoxb-...`) in a file only you can read: `(umask 077; cat > ~/.config/factory/slack-token) && chmod 600 ~/.config/factory/slack-token` (paste, then Ctrl-D). Never put the token in factory.config, a repo or a message.
 - In factory.config: `"slack": {"token_file": "~/.config/factory/slack-token", "channels": {"releases": "<channel id>", "incidents": "<channel id>"}}`. A channel id starts with C or G (Slack: channel details, at the bottom); names change, ids do not.
 - If your platform offers a Slack integration that adds auth itself, set `FRONTDESK_SLACK_BOT_API` and `FRONTDESK_SLACK_READ_API` to its API roots instead; those win over the token.

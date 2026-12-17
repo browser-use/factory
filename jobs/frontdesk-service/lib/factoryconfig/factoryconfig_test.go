@@ -102,6 +102,7 @@ func TestParseWorkflowAndDatadog(t *testing.T) {
 	for name, raw := range map[string]string{
 		"command and workflow": `{"release": {"repo": "a/b", "branch": "main", "deploy": {"command": "x", "workflow": "d.yml"}}}`,
 		"workflow, no repo":    `{"release": {"branch": "main", "deploy": {"workflow": "d.yml"}}}`,
+		"workflow, no branch":  `{"release": {"repo": "a/b", "deploy": {"workflow": "d.yml"}}}`,
 		"workflow path":        `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": "../d.yml"}}}`,
 		"workflow dot-dot":     `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": ".."}}}`,
 		"workflow blank":       `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": " "}}}`,

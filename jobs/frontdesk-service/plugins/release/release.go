@@ -68,6 +68,9 @@ type Runner struct {
 	Watch   time.Duration
 	Out     io.Writer
 	Now     func() time.Time
+	// signalErr is why the health signal could not be set up; only what needs health fails on it,
+	// so a person can still roll back.
+	signalErr error
 }
 
 // NewRunner builds a runner from factory.config in home.
@@ -81,8 +84,8 @@ func NewRunner(home string, out io.Writer) (*Runner, error) {
 	if cfg.Health != nil {
 		r.Signal = URLSignal{URL: cfg.Health.URL}
 		if cfg.Health.Datadog != nil {
-			if r.Signal, err = NewDatadogSignal(*cfg.Health.Datadog); err != nil {
-				return nil, err
+			if r.Signal, r.signalErr = NewDatadogSignal(*cfg.Health.Datadog); r.signalErr != nil {
+				r.Signal = nil
 			}
 		}
 		if cfg.Health.WatchMinutes > 0 {
@@ -100,6 +103,9 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 	}
 	if !shaPattern.MatchString(sha) {
 		return ExitError, fmt.Errorf("%q is not a commit SHA (7-40 lowercase hex)", sha)
+	}
+	if r.signalErr != nil {
+		return ExitError, r.signalErr
 	}
 	if r.Signal == nil {
 		return ExitError, errors.New("factory.config has no health section: nothing to watch the release with")
@@ -184,8 +190,12 @@ func (r *Runner) Rollback(ctx context.Context) error {
 		return errors.New("no release recorded yet")
 	}
 	current := past[len(past)-1]
-	if current.Verdict == RolledBack {
+	switch current.Verdict {
+	case RolledBack:
 		return fmt.Errorf("%s was already rolled back", current.SHA)
+	case Healthy, Regression:
+	default: // a deploy that failed or stopped: what is live is unknown, so a person checks first
+		return fmt.Errorf("the last release (%s) ended %s: check what is live before rolling back", current.SHA, current.Verdict)
 	}
 	previous := lastHealthy(past[:len(past)-1])
 	if previous == "" {
@@ -211,6 +221,9 @@ func (r *Runner) Check(ctx context.Context) error {
 		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
 	} else {
 		r.say("rollback: none (a regression is left to a person)")
+	}
+	if r.signalErr != nil {
+		return r.signalErr
 	}
 	if r.Signal == nil {
 		return errors.New("factory.config has no health section")

@@ -245,7 +245,8 @@ func TestUnsavedHistoryIsNotAPlainSuccess(t *testing.T) {
 	cfg := filepath.Join(home, "factory.config")
 	history := filepath.Join(home, ".local", "state", "factory", "releases.jsonl")
 	// the deploy makes the history path a directory, so the record cannot be appended
-	deploy := `{"release": {"repo": "acme/shop", "branch": "main", "deploy": {"command": "mkdir -p ` + history + `"}}, "health": {"url": "` + srv.URL + `", "watch_minutes": 15}}`
+	t.Setenv("HISTORY_DIR", history) // passed through the environment, so no quoting is needed
+	deploy := `{"release": {"repo": "acme/shop", "branch": "main", "deploy": {"command": "mkdir -p \"$HISTORY_DIR\""}}, "health": {"url": "` + srv.URL + `", "watch_minutes": 15}}`
 	if err := os.WriteFile(cfg, []byte(deploy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +286,7 @@ func TestARolledBackReleaseDoesNotExcuseTheNext(t *testing.T) {
 	for _, sha := range []string{"bbbbbbb", "ccccccc"} {
 		h.broken.Store(false)
 		r.Signal = flipAfterFirst{inner: URLSignal{URL: srv.URL, Every: 2 * time.Millisecond}, h: h}
-		if code, err := r.Deploy(context.Background(), sha); code != ExitRolledBack {
+		if code, err := r.Deploy(context.Background(), sha); code != ExitRolledBack || err != nil {
 			t.Fatalf("%s: %d %v, want rolled back\n%s", sha, code, err, out)
 		}
 	}
@@ -298,5 +299,21 @@ func TestCancelledProbeIsNotAFailure(t *testing.T) {
 	cancel()
 	if _, err := (URLSignal{URL: srv.URL}).Sample(ctx, time.Second); err == nil {
 		t.Error("a cancelled sample returned a result")
+	}
+}
+
+func TestNoRollbackAfterAFailedDeploy(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	r, out := runner(t, srv.URL, "true", "true", nil)
+	if code, _ := r.Deploy(context.Background(), "aaaaaaa"); code != ExitHealthy {
+		t.Fatalf("first:\n%s", out)
+	}
+	r.Config.Release.Deploy.Command = "exit 1"
+	if code, _ := r.Deploy(context.Background(), "bbbbbbb"); code != ExitDeployFailed {
+		t.Fatalf("second:\n%s", out)
+	}
+	if err := r.Rollback(context.Background()); err == nil || !strings.Contains(err.Error(), "check what is live") {
+		t.Errorf("rolled back after a failed deploy: %v", err)
 	}
 }
