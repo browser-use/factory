@@ -104,7 +104,7 @@ func readTrusted(path string) ([]byte, error) {
 		return nil, nil
 	}
 	if errors.Is(err, errNotPrivate) {
-		return nil, fmt.Errorf("factory.config: %s must be a file, not a link, that only you can change (chmod 600), in a directory only you can change", path)
+		return nil, fmt.Errorf("factory.config: %s must be a file, not a link, that only you can change (chmod 600), in a directory only you can change (chmod go-w on it)", path)
 	}
 	return raw, err
 }
@@ -249,7 +249,7 @@ func (s Slack) Token() (string, error) {
 func Secret(path string) (string, error) {
 	raw, err := readPrivate(path, 0o077)
 	if errors.Is(err, errNotPrivate) {
-		return "", fmt.Errorf("%s must be a file of yours, not a link, readable only by you (chmod 600), in a directory only you can change", path)
+		return "", fmt.Errorf("%s must be a file of yours, not a link, readable only by you (chmod 600), in a directory only you can change (chmod go-w on it)", path)
 	}
 	if err != nil {
 		return "", err
