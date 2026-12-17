@@ -3,6 +3,7 @@ package release
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -67,11 +68,15 @@ func (d *DatadogSignal) Sample(ctx context.Context, window time.Duration) (Sampl
 		d.next = from.Add(window)
 	}
 	to := from.Add(window)
-	requests, err := d.query(ctx, d.Config.Requests, from, to, sum)
+	requests, points, err := d.query(ctx, d.Config.Requests, from, to, sum)
 	if err != nil {
 		return Sample{}, err
 	}
-	errs, err := d.query(ctx, d.Config.Errors, from, to, sum)
+	if points == 0 { // no evidence either way: never call that healthy
+		return Sample{}, errors.New("datadog: the requests query returned no data, so health cannot be judged; check the query, or use health.url for a service without steady traffic")
+	}
+	// A count with no events comes back with no points: no errors reported is zero errors.
+	errs, _, err := d.query(ctx, d.Config.Errors, from, to, sum)
 	if err != nil {
 		return Sample{}, err
 	}
@@ -80,7 +85,7 @@ func (d *DatadogSignal) Sample(ctx context.Context, window time.Duration) (Sampl
 		s.ErrorRate = min(1, errs/requests)
 	}
 	if d.Config.LatencyP95 != "" {
-		ms, err := d.query(ctx, d.Config.LatencyP95, from, to, maximum)
+		ms, _, err := d.query(ctx, d.Config.LatencyP95, from, to, maximum)
 		if err != nil {
 			return Sample{}, err
 		}
@@ -93,8 +98,24 @@ func (d *DatadogSignal) Sample(ctx context.Context, window time.Duration) (Sampl
 func sum(acc, v float64) float64     { return acc + v }
 func maximum(acc, v float64) float64 { return max(acc, v) }
 
-// query runs one metric query over [from, to] and folds every point of every series.
-func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time, fold func(float64, float64) float64) (float64, error) {
+// Verify checks the queries over the last week, for setup: requests must have data, and errors
+// that never reported anything in a week may be a wrong query, which it says.
+func (d *DatadogSignal) Verify(ctx context.Context) (string, error) {
+	to := time.Now().Add(-d.Lag)
+	from := to.Add(-7 * 24 * time.Hour)
+	if _, points, err := d.query(ctx, d.Config.Requests, from, to, sum); err != nil || points == 0 {
+		return "", errors.Join(errors.New("datadog: the requests query found no data in the last week"), err)
+	}
+	if _, points, err := d.query(ctx, d.Config.Errors, from, to, sum); err != nil {
+		return "", err
+	} else if points == 0 {
+		return "the errors query found no errors in the last week: make sure it counts the failures you care about", nil
+	}
+	return "", nil
+}
+
+// query runs one metric query over [from, to] and folds every point of every series; it also says how many points there were.
+func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time, fold func(float64, float64) float64) (float64, int, error) {
 	api := d.API
 	if api == "" {
 		api = "https://api." + d.Config.Site + "/"
@@ -102,7 +123,7 @@ func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time,
 	params := url.Values{"query": {q}, "from": {strconv.FormatInt(from.Unix(), 10)}, "to": {strconv.FormatInt(to.Unix(), 10)}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"api/v1/query?"+params.Encode(), nil)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	req.Header.Set("DD-API-KEY", d.apiKey)
 	req.Header.Set("DD-APPLICATION-KEY", d.appKey)
@@ -112,15 +133,15 @@ func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time,
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("datadog query: %w", err)
+		return 0, 0, fmt.Errorf("datadog query: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("datadog query: HTTP %d", resp.StatusCode)
+		return 0, 0, fmt.Errorf("datadog query: HTTP %d", resp.StatusCode)
 	}
 	var answer struct {
 		Status string `json:"status"`
@@ -130,20 +151,20 @@ func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time,
 		} `json:"series"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil {
-		return 0, fmt.Errorf("datadog query: %w", err)
+		return 0, 0, fmt.Errorf("datadog query: %w", err)
 	}
 	if answer.Status != "ok" {
 		// Datadog's own words, with the keys cut out in case it echoes them
 		reason := strings.NewReplacer(d.apiKey, "[key]", d.appKey, "[key]").Replace(answer.Status + " " + answer.Error)
-		return 0, fmt.Errorf("datadog query: %s", reason)
+		return 0, 0, fmt.Errorf("datadog query: %s", reason)
 	}
-	total := 0.0
+	total, points := 0.0, 0
 	for _, series := range answer.Series {
 		for _, p := range series.Points {
 			if p[1] != nil {
-				total = fold(total, *p[1])
+				total, points = fold(total, *p[1]), points+1
 			}
 		}
 	}
-	return total, nil
+	return total, points, nil
 }

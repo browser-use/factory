@@ -23,6 +23,7 @@ var (
 	channelID   = regexp.MustCompile(`^[CG][A-Z0-9]{6,}$`)
 	datadogSite = regexp.MustCompile(`^([a-z0-9]+\.)?(datadoghq\.(com|eu)|ddog-gov\.com)$`)
 	repoName    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	branchName  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_./-]*$`)
 	// workflowFile starts with a letter or digit, so neither a flag nor . or ..
 	workflowFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$`)
 )
@@ -127,7 +128,7 @@ func Parse(raw []byte, home string) (Config, error) {
 
 func (c *Config) check(home string) error {
 	if r := c.Release; r != nil {
-		if !repoName.MatchString(r.Repo) || strings.TrimSpace(r.Branch) == "" || strings.ContainsAny(r.Branch, " \t\n") {
+		if !repoName.MatchString(r.Repo) || !branchName.MatchString(r.Branch) {
 			return errors.New("release needs repo (owner/name) and branch")
 		}
 		if err := r.Deploy.check("deploy"); err != nil {

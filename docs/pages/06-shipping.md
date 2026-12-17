@@ -16,7 +16,7 @@ Front desk writes the brief, an independent Codex review checks the change, and 
 | Review | An independent Codex review; the worker fixes or answers every finding | [`bug-fix`](https://github.com/browser-use/factory/tree/main/skills/bug-fix) |
 | Merge | The worker merges its own clean pull request | [`ship-pr`](https://github.com/browser-use/factory/tree/main/skills/ship-pr) |
 | Staging | The worker checks the real behaviour, not just a healthy deploy | [`ship-pr`](https://github.com/browser-use/factory/tree/main/skills/ship-pr) |
-| Release | A person approves on a card; your own deploy hook from `factory.config` ships it | [`release`](https://github.com/browser-use/factory/tree/main/skills/release) |
+| Release | A person approves on a card; your own deploy hook from `factory.config` (a command or a GitHub Actions workflow) ships it | [`release`](https://github.com/browser-use/factory/tree/main/skills/release) |
 | Watch | Health is compared with the minutes before the deploy and with recent releases; a confirmed regression rolls back | [`release-watch`](https://github.com/browser-use/factory/tree/main/skills/release-watch) |
 
 ## Ask for it

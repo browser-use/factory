@@ -106,6 +106,7 @@ func TestParseWorkflowAndDatadog(t *testing.T) {
 		"workflow dot-dot":     `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": ".."}}}`,
 		"workflow blank":       `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": " "}}}`,
 		"blank branch":         `{"release": {"repo": "a/b", "branch": " ", "deploy": {"command": "x"}}}`,
+		"branch with a CR":     "{\"release\": {\"repo\": \"a/b\", \"branch\": \"main\\rx\", \"deploy\": {\"command\": \"x\"}}}",
 		"inputs on a command":  `{"release": {"deploy": {"command": "x", "inputs": {"a": "b"}}}}`,
 		"url and datadog":      `{"health": {"url": "https://x", "datadog": {"site": "datadoghq.com", "api_key_file": "a", "app_key_file": "b", "requests": "r", "errors": "e"}}}`,
 		"neither":              `{"health": {"watch_minutes": 5}}`,

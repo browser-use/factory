@@ -206,14 +206,25 @@ func (r *Runner) Check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.say("deploy: %s", rel.Deploy.Command)
+	r.say("deploy: %s", hookText(rel.Deploy, rel))
 	if rel.Rollback != nil {
-		r.say("rollback: %s (automatic: %t)", rel.Rollback.Command, rel.AutoRollbackOn())
+		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
 	} else {
 		r.say("rollback: none (a regression is left to a person)")
 	}
 	if r.Signal == nil {
 		return errors.New("factory.config has no health section")
+	}
+	if v, ok := r.Signal.(interface {
+		Verify(context.Context) (string, error)
+	}); ok {
+		note, err := v.Verify(ctx)
+		if err != nil {
+			return err
+		}
+		if note != "" {
+			r.say("note: %s", note)
+		}
 	}
 	s, err := r.Signal.Sample(ctx, 0)
 	if err != nil {
@@ -224,6 +235,13 @@ func (r *Runner) Check(ctx context.Context) error {
 		return errors.New("the health URL did not answer 2xx")
 	}
 	return nil
+}
+
+func hookText(h factoryconfig.Hook, rel factoryconfig.Release) string {
+	if h.Workflow != "" {
+		return fmt.Sprintf("workflow %s in %s on %s", h.Workflow, rel.Repo, rel.Branch)
+	}
+	return h.Command
 }
 
 func (r *Runner) release() (factoryconfig.Release, error) {

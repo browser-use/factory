@@ -64,16 +64,33 @@ func TestDatadogSignal(t *testing.T) {
 	}
 }
 
-func TestDatadogNoTraffic(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"status":"ok","series":[]}`))
+// No request data is no evidence: an error, never a healthy zero. No error data with requests is zero errors.
+func TestDatadogMissingData(t *testing.T) {
+	var requests string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("query") == "r" {
+			_, _ = w.Write([]byte(requests))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"ok","series":[{"pointlist":[[1,null]]}]}`))
 	}))
 	defer srv.Close()
 	d := &DatadogSignal{Config: factoryconfig.Datadog{Requests: "r", Errors: "e"}, API: srv.URL + "/",
 		sleepFor: func(context.Context, time.Duration) error { return nil }}
+	requests = `{"status":"ok","series":[]}`
+	if _, err := d.Sample(context.Background(), time.Minute); err == nil || !strings.Contains(err.Error(), "no data") {
+		t.Errorf("no request data: %v", err)
+	}
+	if _, err := d.Verify(context.Background()); err == nil {
+		t.Error("verify passed with no request data")
+	}
+	requests = `{"status":"ok","series":[{"pointlist":[[1,500]]}]}`
 	s, err := d.Sample(context.Background(), time.Minute)
-	if err != nil || s != (Sample{}) {
-		t.Errorf("no traffic: %+v %v", s, err)
+	if err != nil || s.Volume != 500 || s.ErrorRate != 0 {
+		t.Errorf("requests without error data: %+v %v", s, err)
+	}
+	if note, err := d.Verify(context.Background()); err != nil || !strings.Contains(note, "no errors in the last week") {
+		t.Errorf("verify: %q %v", note, err)
 	}
 }
 
@@ -85,7 +102,7 @@ func TestDatadogWindowsHaveNoGaps(t *testing.T) {
 			f, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
 			froms = append(froms, f)
 		}
-		_, _ = w.Write([]byte(`{"status":"ok","series":[]}`))
+		_, _ = w.Write([]byte(`{"status":"ok","series":[{"pointlist":[[1,1]]}]}`))
 	}))
 	defer srv.Close()
 	clock := time.Unix(1_000_000, 0)
