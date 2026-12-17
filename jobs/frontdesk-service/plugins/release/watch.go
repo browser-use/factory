@@ -44,12 +44,17 @@ func typical(past []Record, window int) (Sample, bool) {
 
 func median[T float64 | time.Duration | int](values []T) T {
 	slices.Sort(values)
-	return values[len(values)/2]
+	mid := len(values) / 2
+	if len(values)%2 == 0 {
+		return (values[mid-1] + values[mid]) / 2
+	}
+	return values[mid]
 }
 
 // judge is the watcher's verdict on one window: a window counts against the release when it is
-// worse than the hour before it and worse than the same window after recent releases, so a dip
-// every deploy shows (a cold cache, a restart) is not called a regression.
+// worse than the baseline and, where recent releases have that window, worse than their median
+// there too, so a dip every deploy shows (a cold cache, a restart) is not called a regression.
+// With no such history (an install's first releases) the baseline alone decides.
 func judge(baseline, now Sample, past []Record, window int) bool {
 	if !worse(baseline, now) {
 		return false

@@ -109,8 +109,8 @@ func (c *Config) check(home string) error {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return errors.New("health.url must be an http(s) URL")
 		}
-		if h.WatchMinutes < 0 {
-			return errors.New("health.watch_minutes must not be negative")
+		if h.WatchMinutes != 0 && h.WatchMinutes < 15 {
+			return errors.New("health.watch_minutes must be at least 15 (three 5-minute windows confirm a regression)")
 		}
 	}
 	if s := c.Slack; s != nil {

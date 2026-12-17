@@ -27,6 +27,6 @@ Run `frontdesk-service release deploy <sha>` as a background command and wait fo
 | 2 | Confirmed regression, rolled back | Incident post (skill `slack`), then find the cause in a new task |
 | 3 | Confirmed regression, no rollback ran (none configured, turned off, or it failed) | A card to an admin now, with the output; incident post |
 | 4 | The deploy hook failed | Read its output; retry once only if the failure was outside the change (a network blip), else a card |
-| 1 | The command could not run | Fix the cause; nothing was deployed if it failed before "deploying" |
+| 1 | Something else failed | Read the output: if it says "deploying", the release went out (for example healthy but its history was not saved); fix the cause before the next release |
 
 A person can ask for a rollback at any time: `frontdesk-service release rollback` (to the last healthy release). It is pre-approved only for a confirmed regression; otherwise it needs their word.

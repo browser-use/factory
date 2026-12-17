@@ -114,7 +114,7 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 		return ExitDeployFailed, errors.Join(fmt.Errorf("deploy hook: %w", err), r.append(rec))
 	}
 	recent := past[max(0, len(past)-pastDeploys):]
-	for range max(1, int(r.Watch/r.Window)) { // a watch shorter than a window still takes one
+	for range max(confirmAfter, int(r.Watch/r.Window)) { // never too few windows to confirm a regression
 		w, err := r.Signal.Sample(ctx, r.Window)
 		if err != nil {
 			return ExitError, errors.Join(fmt.Errorf("window %d: %w", len(rec.Windows)+1, err), r.append(rec))
@@ -127,7 +127,10 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 	}
 	rec.Verdict = Healthy
 	r.say("healthy after %s", r.Watch)
-	return ExitHealthy, r.append(rec)
+	if err := r.append(rec); err != nil { // healthy, but the next release would lack this one
+		return ExitError, fmt.Errorf("deployed and healthy, but the history was not saved: %w", err)
+	}
+	return ExitHealthy, nil
 }
 
 func (r *Runner) regressed(ctx context.Context, rel factoryconfig.Release, rec Record) (int, error) {
@@ -220,6 +223,21 @@ func (r *Runner) run(ctx context.Context, hook factoryconfig.Hook, sha, previous
 	cmd.Env = append(os.Environ(), "SHA="+sha, "PREVIOUS_SHA="+previous)
 	cmd.Stdout, cmd.Stderr = r.Out, r.Out
 	return cmd.Run()
+}
+
+// wait sleeps for d, or until ctx ends.
+func wait(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 func (r *Runner) say(format string, args ...any) {

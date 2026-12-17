@@ -198,3 +198,64 @@ func TestRollbackByHand(t *testing.T) {
 		t.Errorf("rollback hook ran %q", hooks)
 	}
 }
+
+func TestMedianOfAnEvenCount(t *testing.T) {
+	base := ok(0, 50*time.Millisecond)
+	past := []Record{{Windows: []Sample{ok(0, 50*time.Millisecond)}}, {Windows: []Sample{ok(0.8, 50*time.Millisecond)}}}
+	bad := ok(0.9, 50*time.Millisecond)
+	if !Regressed(base, []Sample{bad, bad, bad}, []Record{past[0], past[1], past[0], past[1]}) {
+		t.Error("0.9 is more than double the 0.4 median of 0 and 0.8, so it is a regression")
+	}
+	if got := median([]float64{0.8, 0}); got != 0.4 {
+		t.Errorf("median = %v", got)
+	}
+}
+
+func TestShortWatchStillTakesEnoughWindows(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	r, out := runner(t, srv.URL, "true", "", nil)
+	r.Watch = r.Window // shorter than three windows
+	if code, err := r.Deploy(context.Background(), "aaaaaaa"); code != ExitHealthy || err != nil {
+		t.Fatalf("%d %v\n%s", code, err, out)
+	}
+	past, _ := r.read()
+	if len(past[0].Windows) != confirmAfter {
+		t.Errorf("took %d windows, want %d", len(past[0].Windows), confirmAfter)
+	}
+}
+
+func TestURLSampleLastsItsWindow(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	start := time.Now()
+	if _, err := (URLSignal{URL: srv.URL, Every: 20 * time.Millisecond}).Sample(context.Background(), 50*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took < 50*time.Millisecond {
+		t.Errorf("a 50ms window ended after %s", took)
+	}
+}
+
+func TestUnsavedHistoryIsNotAPlainSuccess(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	home := t.TempDir()
+	cfg := filepath.Join(home, "factory.config")
+	history := filepath.Join(home, ".local", "state", "factory", "releases.jsonl")
+	// the deploy makes the history path a directory, so the record cannot be appended
+	deploy := `{"release": {"deploy": {"command": "mkdir -p ` + history + `"}}, "health": {"url": "` + srv.URL + `", "watch_minutes": 15}}`
+	if err := os.WriteFile(cfg, []byte(deploy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FACTORY_CONFIG", cfg)
+	r, err := NewRunner(home, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Signal, r.Window, r.Watch = URLSignal{URL: srv.URL, Every: time.Millisecond}, 3*time.Millisecond, 9*time.Millisecond
+	code, err := r.Deploy(context.Background(), "aaaaaaa")
+	if code != ExitError || err == nil || !strings.Contains(err.Error(), "history was not saved") {
+		t.Fatalf("got %d %v, want an error exit saying the history was not saved", code, err)
+	}
+}

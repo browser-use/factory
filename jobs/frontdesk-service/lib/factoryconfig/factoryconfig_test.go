@@ -40,6 +40,7 @@ func TestParseRefuses(t *testing.T) {
 		"empty rollback":        `{"release": {"deploy": {"command": "x"}, "rollback": {"command": " "}}}`,
 		"auto without rollback": `{"release": {"deploy": {"command": "x"}, "auto_rollback": true}}`,
 		"bad url":               `{"health": {"url": "ftp://x"}}`,
+		"too short a watch":     `{"health": {"url": "https://x", "watch_minutes": 10}}`,
 		"inline token":          `{"slack": {"token": "xoxb-1"}}`,
 		"two values":            `{} {}`,
 		"channel name":          `{"slack": {"token_file": "t", "channels": {"releases": "#releases"}}}`,

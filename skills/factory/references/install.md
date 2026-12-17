@@ -124,7 +124,7 @@ The factory ships and watches releases with your own deploy, rollback and health
 | `release.rollback.command` | Optional. Undoes a release: `SHA` is the bad revision, `PREVIOUS_SHA` the last healthy one. Without it, a regression goes to a person. |
 | `release.auto_rollback` | Optional, default `true` when there is a rollback command: a confirmed regression rolls back without waiting for a person. `false` leaves it to a person on a card. |
 | `health.url` | Probed every 30 seconds while a release is watched; non-2xx or a timeout counts as a failure. |
-| `health.watch_minutes` | How long each release is watched (default 30). |
+| `health.watch_minutes` | How long each release is watched: 30 by default, at least 15. |
 | `slack.token_file`, `slack.channels` | Your Slack app's bot token file and the channel ids for release results and incidents (skill `slack`). |
 
 Check it with `frontdesk-service release check`. Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.

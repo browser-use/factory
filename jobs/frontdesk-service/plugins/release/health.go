@@ -50,11 +50,13 @@ func (u URLSignal) Sample(ctx context.Context, window time.Duration) (Sample, er
 		if !next.Before(end) {
 			break
 		}
-		select {
-		case <-ctx.Done():
-			return Sample{}, ctx.Err()
-		case <-time.After(time.Until(next)):
+		if err := wait(ctx, time.Until(next)); err != nil {
+			return Sample{}, err
 		}
+	}
+	// the window lasts its full length, so a watch takes as long as configured
+	if err := wait(ctx, time.Until(end)); err != nil {
+		return Sample{}, err
 	}
 	slices.Sort(latencies)
 	return Sample{
