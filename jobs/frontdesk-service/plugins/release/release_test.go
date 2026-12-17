@@ -201,9 +201,10 @@ func TestRollbackByHand(t *testing.T) {
 
 func TestMedianOfAnEvenCount(t *testing.T) {
 	base := ok(0, 50*time.Millisecond)
-	past := []Record{{Windows: []Sample{ok(0, 50*time.Millisecond)}}, {Windows: []Sample{ok(0.8, 50*time.Millisecond)}}}
 	bad := ok(0.9, 50*time.Millisecond)
-	if !Regressed(base, []Sample{bad, bad, bad}, []Record{past[0], past[1], past[0], past[1]}) {
+	zero := []Sample{ok(0, 50*time.Millisecond), ok(0, 50*time.Millisecond), ok(0, 50*time.Millisecond)}
+	high := []Sample{ok(0.8, 50*time.Millisecond), ok(0.8, 50*time.Millisecond), ok(0.8, 50*time.Millisecond)}
+	if !Regressed(base, []Sample{bad, bad, bad}, []Record{{Windows: zero}, {Windows: high}}) {
 		t.Error("0.9 is more than double the 0.4 median of 0 and 0.8, so it is a regression")
 	}
 	if got := median([]float64{0.8, 0}); got != 0.4 {
@@ -257,5 +258,18 @@ func TestUnsavedHistoryIsNotAPlainSuccess(t *testing.T) {
 	code, err := r.Deploy(context.Background(), "aaaaaaa")
 	if code != ExitError || err == nil || !strings.Contains(err.Error(), "history was not saved") {
 		t.Fatalf("got %d %v, want an error exit saying the history was not saved", code, err)
+	}
+}
+
+func TestWatchRoundsUpToWholeWindows(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	r, out := runner(t, srv.URL, "true", "", nil)
+	r.Watch = 3*r.Window + r.Window/2 // three and a half windows
+	if code, err := r.Deploy(context.Background(), "aaaaaaa"); code != ExitHealthy || err != nil {
+		t.Fatalf("%d %v\n%s", code, err, out)
+	}
+	if past, _ := r.read(); len(past[0].Windows) != 4 {
+		t.Errorf("took %d windows, want 4 to cover the whole watch", len(past[0].Windows))
 	}
 }

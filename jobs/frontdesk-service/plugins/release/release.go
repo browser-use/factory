@@ -114,7 +114,8 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 		return ExitDeployFailed, errors.Join(fmt.Errorf("deploy hook: %w", err), r.append(rec))
 	}
 	recent := past[max(0, len(past)-pastDeploys):]
-	for range max(confirmAfter, int(r.Watch/r.Window)) { // never too few windows to confirm a regression
+	windows := int((r.Watch + r.Window - 1) / r.Window) // whole windows covering the whole watch
+	for range max(confirmAfter, windows) {              // never too few to confirm a regression
 		w, err := r.Signal.Sample(ctx, r.Window)
 		if err != nil {
 			return ExitError, errors.Join(fmt.Errorf("window %d: %w", len(rec.Windows)+1, err), r.append(rec))
