@@ -5,7 +5,7 @@ description: One Go service with a small core for tasks, cards, approvals and se
 
 The binary is `frontdesk-service`. Its core keeps tasks, cards and the approvals ledger in one SQLite file and reads chat history from the Front desk sessions' transcripts; plugins connect it to GitHub, Slack, the agent broker, VMs, alerts, usage and your own release hooks. Leave an integration unconfigured and its plugin stays off.
 
-![The gate signs requests and agents use the CLI; both reach the Front desk core, which keeps tasks, cards, the ledger and sessions; optional plugins (six of the seven shown) connect it to GitHub, Slack, the agent broker, VMs, alerts and usage.](./diagrams/front-desk.svg)
+![The gate signs requests and agents use the CLI; both reach the Front desk core, which keeps tasks, cards, the ledger and sessions; optional plugins connect it to GitHub, Slack, the agent broker, VMs, alerts and usage (six of the seven plugins; release is not drawn).](./diagrams/front-desk.svg)
 
 ## The core
 
