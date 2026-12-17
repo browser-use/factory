@@ -94,6 +94,7 @@ func BasePlugins() []Registration {
 			return exevmsCommands(c.home, filepath.Join(c.home, ".local", "state", "front-desk", "admin.sock"))
 		},
 		func(c *registrationContext) pluginBinding { return alertCommands(c.home, c.path) },
+		func(c *registrationContext) pluginBinding { return releaseCommands(c.home) },
 	})
 }
 
@@ -121,7 +122,7 @@ func registrationMetadata(id string) (Registration, bool) {
 	switch id {
 	case slack.ID:
 		r.policy, r.worker = allow, &workerRegistration{[]string{slackCLI, slackDaemon}, serveSlackWorker}
-	case "plugins/crosstalk", "plugins/usage", "plugins/exevms", "plugins/github", "plugins/alerts":
+	case "plugins/crosstalk", "plugins/usage", "plugins/exevms", "plugins/github", "plugins/alerts", "plugins/release":
 		r.policy = unsupported
 	default:
 		return Registration{}, false

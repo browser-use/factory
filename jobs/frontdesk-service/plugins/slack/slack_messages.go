@@ -6,7 +6,7 @@ import "strings"
 
 // isBotPost is a message the factory bot posted.
 func (c Config) isBotPost(m map[string]any) bool {
-	return jstr(m, "user") == c.BotUser || jstr(m, "bot_id") == c.BotID
+	return c.BotUser != "" && jstr(m, "user") == c.BotUser || c.BotID != "" && jstr(m, "bot_id") == c.BotID
 }
 
 // slackPermalink is a message's link, built as Slack builds it (chat.getPermalink is not a read the access allows).

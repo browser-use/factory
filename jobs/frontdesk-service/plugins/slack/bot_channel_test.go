@@ -87,8 +87,8 @@ func TestBotNeverPostsInSharedChannels(t *testing.T) {
 		if !allowed && (err == nil || posted.Load() != 0) {
 			t.Errorf("%s: posted %d", channel, posted.Load())
 		}
-		if channel == "C1SHARED001" && (!errors.Is(err, testConfig.SharedRefusal) || !strings.Contains(err.Error(), "customer-notify")) {
-			t.Errorf("shared refusal %v does not point to customer-notify", err)
+		if channel == "C1SHARED001" && (!errors.Is(err, testConfig.SharedRefusal) || !strings.Contains(err.Error(), "ask a person")) {
+			t.Errorf("shared refusal %v does not point to a person", err)
 		}
 	}
 	// a bot message sent through testConfig.SendMessage (the teammate thread) and an upload go through the same check
@@ -103,7 +103,7 @@ func TestBotNeverPostsInSharedChannels(t *testing.T) {
 	if err := testConfig.React(ctx, api, "C1SHARED001", "1.2", "eyes"); !errors.Is(err, testConfig.SharedRefusal) || uploads.Load() != 0 {
 		t.Errorf("reaction: %v %d", err, uploads.Load())
 	}
-	// Example Sender's own customer-notify path is not the bot's and is not checked
+	// A person's own sending path is not the bot's and is not checked
 	posted.Store(0)
 	if _, err := testConfig.Post(ctx, api, "example-sender", "C1SHARED001", "hello", "", false); err != nil || posted.Load() != 1 {
 		t.Errorf("as example-sender: %v", err)

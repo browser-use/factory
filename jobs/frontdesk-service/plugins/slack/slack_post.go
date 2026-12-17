@@ -246,6 +246,7 @@ func (c Config) Upload(ctx context.Context, api, channel, path, comment, thread 
 // Do sends one Slack Web API request and decodes an ok answer into out.
 func Do(req *http.Request, out any) error {
 	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	authorize(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

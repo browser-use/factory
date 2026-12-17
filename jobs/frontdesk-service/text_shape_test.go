@@ -71,7 +71,7 @@ func TestTextShape(t *testing.T) {
 	}
 }
 
-// Style is enforced on customer drafts and on Slack sends outside customer-notify.
+// Style is enforced on customer drafts and on every Slack send, the bot's and a person's.
 func TestDraftsAndOtherSendPathsRefuseWalls(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

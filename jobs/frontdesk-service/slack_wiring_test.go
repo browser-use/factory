@@ -527,7 +527,7 @@ func TestSlackSendsAreRecordedThroughWiring(t *testing.T) {
 			t.Errorf("deleted with invalid timestamp %q", ts)
 		}
 	}
-	if err := runSlackDelete([]string{"--channel", "#project-art", "--ts", "1.2"}, io.Discard, io.Discard); err == nil {
+	if err := runSlackDelete([]string{"--channel", "#design-review", "--ts", "1.2"}, io.Discard, io.Discard); err == nil {
 		t.Error("deleted with a channel name instead of an ID")
 	}
 	if _, err := botPost(context.Background(), "C9876543", "hello", "", false); err == nil || !strings.Contains(err.Error(), "not_in_channel") {
@@ -640,10 +640,10 @@ func TestSlackFeedMessagesThroughWiring(t *testing.T) {
 		switch r.URL.Path {
 		case "/search.messages":
 			_, _ = io.WriteString(w, `{"ok":true,"messages":{"matches":[
-				{"ts":"500.4","user":"UFIXTUREADMIN","text":"reader's own message","channel":{"id":"CFIXTUREART","name":"project-art"}},
+				{"ts":"500.4","user":"UFIXTUREADMIN","text":"reader's own message","channel":{"id":"CFIXTUREART","name":"design-review"}},
 				{"ts":"500.3","user":"UOTHER","text":"<@UFIXTUREADMIN> please read","channel":{"id":"COTHER","name":"general"}},
-				{"ts":"500.2","user":"UOTHER","text":"an issue update","channel":{"id":"CFIXTUREISSUES","name":"p-issues"}},
-				{"ts":"500.1","user":"UOTHER","text":"a cloud update","channel":{"id":"CFIXTUREART","name":"project-art"}}]}}`)
+				{"ts":"500.2","user":"UOTHER","text":"an issue update","channel":{"id":"CFIXTUREISSUES","name":"issues"}},
+				{"ts":"500.1","user":"UOTHER","text":"a cloud update","channel":{"id":"CFIXTUREART","name":"design-review"}}]}}`)
 		case "/users.info":
 			_, _ = io.WriteString(w, `{"ok":true,"user":{"real_name":"A Teammate"}}`)
 		default:
@@ -699,11 +699,11 @@ func TestSlackRegisteredFeedWaitsForBothConsumers(t *testing.T) {
 			_, _ = io.WriteString(w, `{"ok":true,"channels":[]}`)
 		}, func(w http.ResponseWriter, r *http.Request) {
 			requests = append(requests, "read:"+r.URL.Path)
-			_, _ = io.WriteString(w, `{"ok":true,"messages":{"matches":[{"ts":"946684850.1","text":"two & <go>","username":"fixture","channel":{"id":"CFIXTUREART","name":"project-art"}}]}}`)
+			_, _ = io.WriteString(w, `{"ok":true,"messages":{"matches":[{"ts":"946684850.1","text":"two & <go>","username":"fixture","channel":{"id":"CFIXTUREART","name":"design-review"}}]}}`)
 		})
 		lineAt := func() string {
 			return `{"at":"` + time.Now().In(time.FixedZone("fixture", 19800)).Format(time.RFC3339) +
-				`","kind":"slack","channel":"project-art","channel_id":"CFIXTUREART","ts":"946684850.1","user":"fixture","user_id":"","aimed":false,"text":"two \u0026 \u003cgo\u003e","link":""}`
+				`","kind":"slack","channel":"design-review","channel_id":"CFIXTUREART","ts":"946684850.1","user":"fixture","user_id":"","aimed":false,"text":"two \u0026 \u003cgo\u003e","link":""}`
 		}
 		var order []string
 		var tick int

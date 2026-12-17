@@ -2,16 +2,23 @@ package frontdesk
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/browser-use/factory/jobs/frontdesk-service/factory"
+	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
 	"github.com/browser-use/factory/jobs/frontdesk-service/lib/slackdata"
 	sharedtext "github.com/browser-use/factory/jobs/frontdesk-service/lib/text"
 	"github.com/browser-use/factory/jobs/frontdesk-service/plugins/slack"
@@ -47,6 +54,119 @@ var slackConfig = slack.Config{
 		}
 		return ""
 	},
+}
+
+// slackAPI is Slack's own Web API root, used with an install's own bot token (a var for tests).
+var slackAPI = "https://slack.com/api/"
+
+// init points Slack at the install's own app when factory.config has a slack section and no
+// integration root is set in the environment: the bot token from its file carries every call.
+func init() {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	if err := useOwnSlackApp(&slackConfig, home); err != nil {
+		log.Printf("slack: %v", err)
+	}
+	// the paths that still read the settings directly see the same app
+	factoryBotAPI, slackReadAPI, slackWorkspace, slackFactoryBot = slackConfig.BotAPI, slackConfig.ReadAPI, slackConfig.Workspace, slackConfig.BotUser
+}
+
+func useOwnSlackApp(cfg *slack.Config, home string) error {
+	fc, err := factoryconfig.Load(home)
+	if err != nil || fc.Slack == nil {
+		return err
+	}
+	token, err := fc.Slack.Token()
+	if err != nil {
+		return err
+	}
+	for _, api := range []*string{&cfg.BotAPI, &cfg.ReadAPI} {
+		if *api == "" {
+			*api = slackAPI
+		}
+	}
+	slack.UseToken(slackAPI, token)
+	if cfg.BotUser != "" && cfg.BotID != "" && cfg.Workspace != "" && ourSlackTeam != "" {
+		return nil
+	}
+	id, err := ownSlackIdentity(filepath.Join(slackStateDir(home), "own-app.json"), token)
+	if id.User == "" {
+		return err
+	}
+	if err != nil { // the identity is good; only keeping it failed, so the next start asks again
+		log.Printf("slack: keeping the bot identity: %v", err)
+	}
+	for _, field := range []struct {
+		to   *string
+		from string
+	}{
+		{&cfg.BotUser, id.User}, {&cfg.BotID, id.BotID}, {&cfg.Workspace, id.Workspace}, {&ourSlackTeam, id.Team},
+	} {
+		if *field.to == "" {
+			*field.to = field.from
+		}
+	}
+	return nil
+}
+
+// slackIdentity is who the install's own bot is, from auth.test, kept per token so each command
+// does not ask Slack again.
+type slackIdentity struct {
+	Token     string `json:"token_sha256"`
+	User      string `json:"user"`
+	BotID     string `json:"bot_id"`
+	Team      string `json:"team"`
+	Workspace string `json:"workspace"`
+}
+
+func ownSlackIdentity(path, token string) (slackIdentity, error) {
+	sum := sha256.Sum256([]byte(token))
+	key := hex.EncodeToString(sum[:])
+	var id slackIdentity
+	// trusted only when no one else can have written it
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 == 0 {
+		if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &id) == nil && id.Token == key { //nolint:gosec // our own state file
+			return id, nil
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	answer, err := (slack.Config{ReadAPI: slackAPI}).NewReader().WithCancelableWait().Call(ctx, "auth.test", nil)
+	if err != nil {
+		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
+	}
+	u, err := url.Parse(jstr(answer, "url"))
+	if err != nil {
+		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
+	}
+	workspace, ok := strings.CutSuffix(u.Hostname(), ".slack.com")
+	if !ok || jstr(answer, "user_id") == "" || jstr(answer, "bot_id") == "" {
+		return slackIdentity{}, errors.New("auth.test: the token is not a bot token")
+	}
+	id = slackIdentity{Token: key, User: jstr(answer, "user_id"), BotID: jstr(answer, "bot_id"), Team: jstr(answer, "team_id"), Workspace: workspace}
+	raw, err := json.Marshal(id)
+	if err != nil {
+		return id, err
+	}
+	// the identity is good even if it cannot be kept; the next start asks again
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return id, err
+	}
+	// a new private file renamed into place: nobody holding the old file can change the new one
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".own-app-*")
+	if err != nil {
+		return id, err
+	}
+	_, err = tmp.Write(raw)
+	if err = errors.Join(err, tmp.Close()); err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return id, err
 }
 
 func slackStateDir(home string) string { return filepath.Join(home, ".local", "state", "slack") }

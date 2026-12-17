@@ -63,6 +63,7 @@ func (s *Reader) Call(ctx context.Context, method string, params url.Values) (ma
 		if err != nil {
 			return nil, err
 		}
+		authorize(req)
 		resp, err := client.Do(req)
 		if err != nil {
 			return nil, err

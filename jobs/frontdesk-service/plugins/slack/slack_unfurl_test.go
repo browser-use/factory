@@ -111,7 +111,7 @@ func TestBotPostUnfurlsOnlyMarkedArtifactPosts(t *testing.T) {
 	if _, err := testConfig.botPostTo(ctx, api, "C7654321", "See [the report]("+a+")", "946684800.000003", true, marks); err != nil {
 		t.Fatal(err)
 	}
-	// customer-notify's path never unfurls, whatever the text
+	// a person's own sending path never unfurls, whatever the text
 	if _, err := testConfig.Post(ctx, api, "example-sender", "C7654321", "See <"+a+"|the report>", "", false); err != nil {
 		t.Fatal(err)
 	}

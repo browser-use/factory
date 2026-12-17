@@ -101,6 +101,35 @@ Before you let agents work: read `SECURITY.md`. Run agents in isolated VMs and n
 | `GATE_PASSKEY_DEADLINE` | Until when people can add their first passkey without an admin's approval |
 | `GATE_GOOGLE_CLIENT_ID`, `GATE_LOCAL_GOOGLE_SECRET` | Optional: a Google OAuth web client, for Google sign-in alongside links. With quickstart, put both lines in `~/.config/factory/local.env` (mode 600) yourself, so the secret never passes through an agent's chat |
 
+## Releases, health and Slack (factory.config)
+
+The factory ships and watches releases with your own deploy, rollback and health check, and posts through your own Slack app. Declare them in `~/.config/factory/factory.config` (JSON, mode 600). Every section is optional; leaving one out turns its feature off (Slack set up through `FRONTDESK_SLACK_*` settings keeps working without a `slack` section). The file runs commands, so it must be writable only by you. Secrets never go in the file: a `_file` field names a file only you can read.
+
+```json
+{
+  "release": {
+    "repo": "acme/shop",
+    "branch": "main",
+    "deploy":   {"command": "./scripts/deploy.sh \"$SHA\""},
+    "rollback": {"command": "./scripts/deploy.sh \"$PREVIOUS_SHA\""}
+  },
+  "health": {"url": "https://shop.example.com/healthz", "watch_minutes": 30},
+  "slack": {"token_file": "~/.config/factory/slack-token", "channels": {"releases": "C0123456789", "incidents": "C0123456789"}}
+}
+```
+
+| Field | What it does |
+|---|---|
+| `release.repo`, `release.branch` | The GitHub repository (`owner/name`) and the branch releases come from. Required. |
+| `release.deploy.command` | Run with `sh -c` to deploy; `SHA` is the revision. Exit 0 means deployed. |
+| `release.rollback.command` | Optional. Undoes a release: `SHA` is the bad revision, `PREVIOUS_SHA` the last healthy one. Without it, a regression goes to a person. |
+| `release.auto_rollback` | Optional, default `true` when there is a rollback command: a confirmed regression rolls back to the last healthy release without waiting for a person. `false` leaves it to a person on a card, as is always the case for the first release, which has no healthy release before it. |
+| `health.url` | Probed every 30 seconds while a release is watched; non-2xx or a timeout counts as a failure. |
+| `health.watch_minutes` | How long each release is watched: 30 by default, at least 15. |
+| `slack.token_file`, `slack.channels` | Your Slack app's bot token file and the channel ids for release results and incidents (skill `slack`). |
+
+Check it with `frontdesk-service release check`. Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.
+
 ## Front desk agent
 
 Front desk is the agent people talk to; it starts a worker for each task. Workers run on this machine with bypass permissions, so use a VM that holds nothing else and only the access the tasks need (`SECURITY.md`). Workers need `claude` on `PATH` and signed in, `bun` on `PATH` (it runs the channel that brings web-app messages to Front desk; `./setup.sh` installs it in `~/.local/bin` if it's missing), this checkout at `~/software-factory`, the live copy of the rules at `~/factory-live` (it can be the same checkout), and `frontdesk-service` on `PATH`. Managed settings must allow the channel: the commands below create `/etc/claude-code/managed-settings.json`, and if that file already exists they leave it alone, so first add `channelsEnabled` and the `frontdesk` entry of `allowedChannelPlugins` to it yourself:

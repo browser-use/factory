@@ -64,9 +64,9 @@ func TestIssueAckInternal(t *testing.T) {
 	f := ackTest(t)
 	ts := fmt.Sprintf("%d.000000", ackStart.Unix())
 	must(t, f.a.heard(context.Background(), []slackLine{
-		teamLine("project-art", "CFIXTUREART", "UGREG", ts, false, true),
-		teamLine("project-art", "CFIXTUREART", "UGREG", "2.0", false, false), // not aimed
-		teamLine("c-acme", "C0ACME", "UGREG", "3.0", false, true),            // a customer's channel
+		teamLine("design-review", "CFIXTUREART", "UGREG", ts, false, true),
+		teamLine("design-review", "CFIXTUREART", "UGREG", "2.0", false, false), // not aimed
+		teamLine("c-acme", "C0ACME", "UGREG", "3.0", false, true),              // a customer's channel
 		groupDM("4.0"),
 	}))
 	f.at(t, 30*time.Second)
