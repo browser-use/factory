@@ -1,0 +1,108 @@
+package release
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
+)
+
+func TestDatadogSignal(t *testing.T) {
+	var queries []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/query" || r.Header.Get("DD-API-KEY") != "api" || r.Header.Get("DD-APPLICATION-KEY") != "app" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("to") == "" || q.Get("from") == "" {
+			t.Errorf("query without its window: %s", r.URL.RawQuery)
+		}
+		queries = append(queries, q.Get("query"))
+		switch {
+		case strings.Contains(q.Get("query"), "hits"):
+			_, _ = w.Write([]byte(`{"status":"ok","series":[{"pointlist":[[1,600],[2,400]]},{"pointlist":[[1,null]]}]}`))
+		case strings.Contains(q.Get("query"), "errors"):
+			_, _ = w.Write([]byte(`{"status":"ok","series":[{"pointlist":[[1,30],[2,20]]}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"status":"ok","series":[{"pointlist":[[1,120],[2,340.5]]}]}`))
+		}
+	}))
+	defer srv.Close()
+	var slept time.Duration
+	d := &DatadogSignal{
+		Config: factoryconfig.Datadog{Requests: "sum:trace.http.request.hits{service:shop}.as_count()",
+			Errors: "sum:trace.http.request.errors{service:shop}.as_count()", LatencyP95: "p95:trace.http.request{service:shop}"},
+		API: srv.URL + "/", Lag: time.Minute, apiKey: "api", appKey: "app",
+		timeNow:  func() time.Time { return time.Unix(1_000_000, 0) },
+		sleepFor: func(_ context.Context, d time.Duration) error { slept += d; return nil },
+	}
+	s, err := d.Sample(context.Background(), 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Volume != 1000 || s.ErrorRate != 0.05 || s.LatencyP95 != 340500*time.Microsecond {
+		t.Errorf("sample %+v", s)
+	}
+	if slept != 6*time.Minute {
+		t.Errorf("waited %s, want the window plus the ingestion lag", slept)
+	}
+	if len(queries) != 3 {
+		t.Errorf("queries %v", queries)
+	}
+	if _, err := d.Sample(context.Background(), 0); err != nil || slept != 6*time.Minute {
+		t.Errorf("a check waited or failed: %v %s", err, slept)
+	}
+	d.apiKey = "wrong"
+	if _, err := d.Sample(context.Background(), time.Second); err == nil || strings.Contains(err.Error(), "wrong") {
+		t.Errorf("a refused key: %v", err)
+	}
+}
+
+func TestDatadogNoTraffic(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"ok","series":[]}`))
+	}))
+	defer srv.Close()
+	d := &DatadogSignal{Config: factoryconfig.Datadog{Requests: "r", Errors: "e"}, API: srv.URL + "/",
+		sleepFor: func(context.Context, time.Duration) error { return nil }}
+	s, err := d.Sample(context.Background(), time.Minute)
+	if err != nil || s != (Sample{}) {
+		t.Errorf("no traffic: %+v %v", s, err)
+	}
+}
+
+// Back-to-back windows are contiguous; a window after a pause (a deploy) starts fresh.
+func TestDatadogWindowsHaveNoGaps(t *testing.T) {
+	var froms []int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Query().Get("query"), "r") {
+			f, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+			froms = append(froms, f)
+		}
+		_, _ = w.Write([]byte(`{"status":"ok","series":[]}`))
+	}))
+	defer srv.Close()
+	clock := time.Unix(1_000_000, 0)
+	d := &DatadogSignal{Config: factoryconfig.Datadog{Requests: "r", Errors: "e"}, API: srv.URL + "/", Lag: 2 * time.Minute,
+		timeNow:  func() time.Time { return clock },
+		sleepFor: func(_ context.Context, by time.Duration) error { clock = clock.Add(by); return nil }}
+	for range 2 {
+		if _, err := d.Sample(context.Background(), 5*time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clock = clock.Add(10 * time.Minute) // a deploy
+	if _, err := d.Sample(context.Background(), 5*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{1_000_000, 1_000_300, 1_000_000 + 300 + 300 + 120 + 600}
+	if len(froms) != 3 || froms[0] != want[0] || froms[1] != want[1] || froms[2] != want[2] {
+		t.Errorf("windows start at %v, want %v", froms, want)
+	}
+}

@@ -79,3 +79,33 @@ func TestToken(t *testing.T) {
 		t.Errorf("token %q %v", token, err)
 	}
 }
+
+func TestParseWorkflowAndDatadog(t *testing.T) {
+	c, err := Parse([]byte(`{
+  "release": {"repo": "acme/shop", "branch": "main",
+    "deploy": {"workflow": "deploy.yml", "inputs": {"ref": "$SHA"}},
+    "rollback": {"workflow": "deploy.yml", "inputs": {"ref": "$PREVIOUS_SHA"}}},
+  "health": {"datadog": {"site": "us5.datadoghq.com", "api_key_file": "~/dd-api", "app_key_file": "~/dd-app",
+    "requests": "sum:trace.http.request.hits{service:shop}.as_count()", "errors": "sum:trace.http.request.errors{service:shop}.as_count()"}}
+}`), "/home/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Health.Datadog.APIKeyFile != "/home/me/dd-api" || c.Release.Deploy.Inputs["ref"] != "$SHA" {
+		t.Errorf("parsed %+v %+v", c.Health.Datadog, c.Release.Deploy)
+	}
+	for name, raw := range map[string]string{
+		"command and workflow": `{"release": {"repo": "a/b", "branch": "main", "deploy": {"command": "x", "workflow": "d.yml"}}}`,
+		"workflow, no repo":    `{"release": {"branch": "main", "deploy": {"workflow": "d.yml"}}}`,
+		"workflow path":        `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": "../d.yml"}}}`,
+		"inputs on a command":  `{"release": {"deploy": {"command": "x", "inputs": {"a": "b"}}}}`,
+		"url and datadog":      `{"health": {"url": "https://x", "datadog": {"site": "datadoghq.com", "api_key_file": "a", "app_key_file": "b", "requests": "r", "errors": "e"}}}`,
+		"neither":              `{"health": {"watch_minutes": 5}}`,
+		"not a datadog site":   `{"health": {"datadog": {"site": "evil.example.com", "api_key_file": "a", "app_key_file": "b", "requests": "r", "errors": "e"}}}`,
+		"no errors query":      `{"health": {"datadog": {"site": "datadoghq.eu", "api_key_file": "a", "app_key_file": "b", "requests": "r"}}}`,
+	} {
+		if _, err := Parse([]byte(raw), "/h"); err == nil {
+			t.Errorf("%s: accepted %s", name, raw)
+		}
+	}
+}

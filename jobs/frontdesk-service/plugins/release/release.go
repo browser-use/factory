@@ -63,6 +63,7 @@ type Runner struct {
 	Config  factoryconfig.Config
 	Signal  Signal
 	History string // the history file
+	GH      string // the gh CLI that dispatches workflow hooks; "gh" when empty
 	Window  time.Duration
 	Watch   time.Duration
 	Out     io.Writer
@@ -79,6 +80,11 @@ func NewRunner(home string, out io.Writer) (*Runner, error) {
 		Window: 5 * time.Minute, Watch: 30 * time.Minute, Out: out, Now: time.Now}
 	if cfg.Health != nil {
 		r.Signal = URLSignal{URL: cfg.Health.URL}
+		if cfg.Health.Datadog != nil {
+			if r.Signal, err = NewDatadogSignal(*cfg.Health.Datadog); err != nil {
+				return nil, err
+			}
+		}
 		if cfg.Health.WatchMinutes > 0 {
 			r.Watch = time.Duration(cfg.Health.WatchMinutes) * time.Minute
 		}
@@ -205,7 +211,7 @@ func (r *Runner) Check(ctx context.Context) error {
 		return err
 	}
 	r.say("health now: %s", describe(s))
-	if s.ErrorRate > 0 {
+	if _, probe := r.Signal.(URLSignal); probe && s.ErrorRate > 0 {
 		return errors.New("the health URL did not answer 2xx")
 	}
 	return nil
@@ -218,8 +224,12 @@ func (r *Runner) release() (factoryconfig.Release, error) {
 	return *r.Config.Release, nil
 }
 
-// run runs a hook in sh, with the revisions in its environment rather than in its text.
+// run runs a hook: a command in sh, with the revisions in its environment rather than in its text,
+// or a GitHub Actions workflow it dispatches and follows to the end.
 func (r *Runner) run(ctx context.Context, hook factoryconfig.Hook, sha, previous string) error {
+	if hook.Workflow != "" {
+		return r.dispatch(ctx, hook, sha, previous)
+	}
 	cmd := exec.CommandContext(ctx, "sh", "-c", hook.Command) //nolint:gosec // the hook is the install's own command from its own factory.config
 	cmd.Env = append(os.Environ(), "SHA="+sha, "PREVIOUS_SHA="+previous)
 	cmd.Stdout, cmd.Stderr = r.Out, r.Out

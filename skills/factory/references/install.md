@@ -121,9 +121,11 @@ The factory ships and watches releases with your own deploy, rollback and health
 | Field | What it does |
 |---|---|
 | `release.deploy.command` | Run with `sh -c` to deploy; `SHA` is the revision. Exit 0 means deployed. |
+| `release.deploy.workflow`, `inputs` | Instead of a command: a GitHub Actions workflow file in `release.repo` (for example `deploy.yml`, with `workflow_dispatch`), run on `release.branch` with these inputs, where `$SHA` and `$PREVIOUS_SHA` are replaced. Deployed means the run succeeded. Needs `gh` signed in with access to the repo. The same works for `rollback`. |
 | `release.rollback.command` | Optional. Undoes a release: `SHA` is the bad revision, `PREVIOUS_SHA` the last healthy one. Without it, a regression goes to a person. |
 | `release.auto_rollback` | Optional, default `true` when there is a rollback command: a confirmed regression rolls back without waiting for a person. `false` leaves it to a person on a card. |
 | `health.url` | Probed every 30 seconds while a release is watched; non-2xx or a timeout counts as a failure. |
+| `health.datadog` | Instead of a URL: your Datadog `site` (such as `datadoghq.com` or `us5.datadoghq.com`), `api_key_file` and `app_key_file` (files only you can read), and metric queries for `requests` and `errors` (counts) and optionally `latency_p95_ms`. For APM traces: `sum:trace.http.request.hits{service:shop,env:prod}.as_count()`, `sum:trace.http.request.errors{service:shop,env:prod}.as_count()` and `p95:trace.http.request{service:shop,env:prod} * 1000` (APM reports seconds; the factory reads milliseconds). |
 | `health.watch_minutes` | How long each release is watched: 30 by default, at least 15. |
 | `slack.token_file`, `slack.channels` | Your Slack app's bot token file and the channel ids for release results and incidents (skill `slack`). |
 

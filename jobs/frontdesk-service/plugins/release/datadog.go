@@ -1,0 +1,143 @@
+package release
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
+)
+
+// DatadogSignal reads health from three metric queries in the install's Datadog account.
+// It observes the window that starts when Sample is called, then waits out Datadog's
+// ingestion delay before it reads, so the window it judges is complete. A Sample called
+// right after another continues from where that window ended, so a watch has no gaps.
+type DatadogSignal struct {
+	Config   factoryconfig.Datadog
+	API      string        // https://api.<site>/ when empty
+	Lag      time.Duration // ingestion delay to wait out
+	Client   *http.Client
+	apiKey   string
+	appKey   string
+	timeNow  func() time.Time
+	sleepFor func(context.Context, time.Duration) error
+	next     time.Time // where the last window ended
+}
+
+// NewDatadogSignal reads the keys from their files.
+func NewDatadogSignal(cfg factoryconfig.Datadog) (*DatadogSignal, error) {
+	api, err := factoryconfig.Secret(cfg.APIKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("datadog api key: %w", err)
+	}
+	app, err := factoryconfig.Secret(cfg.AppKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("datadog app key: %w", err)
+	}
+	return &DatadogSignal{Config: cfg, Lag: 2 * time.Minute, apiKey: api, appKey: app}, nil
+}
+
+func (d *DatadogSignal) Sample(ctx context.Context, window time.Duration) (Sample, error) {
+	now, sleep := d.timeNow, d.sleepFor
+	if now == nil {
+		now = time.Now
+	}
+	if sleep == nil {
+		sleep = wait
+	}
+	from := now()
+	if window == 0 { // a check: the last five minutes, now
+		from, window = from.Add(-5*time.Minute-d.Lag), 5*time.Minute
+	} else {
+		if !d.next.IsZero() && from.Sub(d.next) <= d.Lag+10*time.Second {
+			from = d.next // straight after the last window: no gap
+		}
+		if err := sleep(ctx, from.Add(window+d.Lag).Sub(now())); err != nil {
+			return Sample{}, err
+		}
+		d.next = from.Add(window)
+	}
+	to := from.Add(window)
+	requests, err := d.query(ctx, d.Config.Requests, from, to, sum)
+	if err != nil {
+		return Sample{}, err
+	}
+	errs, err := d.query(ctx, d.Config.Errors, from, to, sum)
+	if err != nil {
+		return Sample{}, err
+	}
+	s := Sample{Volume: int(requests)}
+	if requests > 0 {
+		s.ErrorRate = min(1, errs/requests)
+	}
+	if d.Config.LatencyP95 != "" {
+		ms, err := d.query(ctx, d.Config.LatencyP95, from, to, maximum)
+		if err != nil {
+			return Sample{}, err
+		}
+		s.LatencyP95 = time.Duration(ms * float64(time.Millisecond))
+	}
+	return s, nil
+}
+
+// sum adds every point; maximum keeps the largest, the conservative read of a percentile series.
+func sum(acc, v float64) float64     { return acc + v }
+func maximum(acc, v float64) float64 { return max(acc, v) }
+
+// query runs one metric query over [from, to] and folds every point of every series.
+func (d *DatadogSignal) query(ctx context.Context, q string, from, to time.Time, fold func(float64, float64) float64) (float64, error) {
+	api := d.API
+	if api == "" {
+		api = "https://api." + d.Config.Site + "/"
+	}
+	params := url.Values{"query": {q}, "from": {strconv.FormatInt(from.Unix(), 10)}, "to": {strconv.FormatInt(to.Unix(), 10)}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"api/v1/query?"+params.Encode(), nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("DD-API-KEY", d.apiKey)
+	req.Header.Set("DD-APPLICATION-KEY", d.appKey)
+	client := d.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("datadog query: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return 0, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("datadog query: HTTP %d", resp.StatusCode)
+	}
+	var answer struct {
+		Status string `json:"status"`
+		Error  string `json:"error"`
+		Series []struct {
+			Points [][2]*float64 `json:"pointlist"`
+		} `json:"series"`
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return 0, fmt.Errorf("datadog query: %w", err)
+	}
+	if answer.Status != "ok" {
+		return 0, fmt.Errorf("datadog query: %s %s", answer.Status, answer.Error)
+	}
+	total := 0.0
+	for _, series := range answer.Series {
+		for _, p := range series.Points {
+			if p[1] != nil {
+				total = fold(total, *p[1])
+			}
+		}
+	}
+	return total, nil
+}
