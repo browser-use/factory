@@ -111,6 +111,9 @@ func TestEditKeepsASymlinkedConfig(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(target, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("FACTORY_CONFIG", link)
 	if err := Set(home, []string{"health.url=https://a.example"}); err != nil {
 		t.Fatal(err)
@@ -151,5 +154,36 @@ func TestWriteSecretRefusesASharedDirectory(t *testing.T) {
 	}
 	if _, err := WriteSecret(home, "slack-bot", strings.NewReader("x")); err == nil {
 		t.Error("wrote a secret into a directory others can write")
+	}
+}
+
+func TestEditRefusesALinkToNothing(t *testing.T) {
+	home := t.TempDir()
+	link := filepath.Join(home, "factory.config")
+	if err := os.Symlink(filepath.Join(home, "missing"), link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FACTORY_CONFIG", link)
+	if err := Set(home, []string{"health.url=https://a.example"}); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestConfigInASharedDirectoryIsNotTrusted(t *testing.T) {
+	home := t.TempDir()
+	shared := filepath.Join(home, "shared")
+	if err := os.Mkdir(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(shared, "factory.config")
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FACTORY_CONFIG", path)
+	if _, err := Load(home); err == nil {
+		t.Error("loaded a config from a directory anyone can change")
 	}
 }

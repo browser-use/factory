@@ -99,17 +99,40 @@ func Load(home string) (Config, error) {
 // readTrusted reads the file only if no one but its owner, the install's user, can have changed
 // it; a missing file reads as nil.
 func readTrusted(path string) ([]byte, error) {
-	info, err := os.Stat(path)
+	raw, err := readPrivate(path, 0o022)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
+	if errors.Is(err, errNotPrivate) {
+		return nil, fmt.Errorf("factory.config: %s and its directory must be yours and writable only by you (chmod 600)", path)
+	}
+	return raw, err
+}
+
+var errNotPrivate = errors.New("not private")
+
+// readPrivate reads a regular file that is ours, with none of the mode bits in deny, in a directory
+// only we can change; it checks and reads the same open file, so the file cannot be swapped between.
+func readPrivate(path string, deny os.FileMode) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // the install's own config or a secret file it names
 	if err != nil {
 		return nil, err
 	}
-	if info.Mode().Perm()&0o022 != 0 || !ownedByUs(info) {
-		return nil, fmt.Errorf("factory.config: %s must be yours and writable only by you (chmod 600)", path)
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
 	}
-	return os.ReadFile(path) //nolint:gosec // the install's own config path
+	if !info.Mode().IsRegular() || info.Mode().Perm()&deny != 0 || !ownedByUs(info) || !ourDir(filepath.Dir(path)) {
+		return nil, errNotPrivate
+	}
+	return io.ReadAll(f)
+}
+
+// ourDir says whether a directory is ours and no one else can add, remove or rename files in it.
+func ourDir(dir string) bool {
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir() && info.Mode().Perm()&0o022 == 0 && ownedByUs(info)
 }
 
 // ownedByUs says whether the install's user owns the file, so nobody else can change its mode or contents.
@@ -220,17 +243,10 @@ func (s Slack) Token() (string, error) {
 
 // Secret reads a secret from a file that only its owner can read.
 func Secret(path string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
+	raw, err := readPrivate(path, 0o077)
+	if errors.Is(err, errNotPrivate) {
+		return "", fmt.Errorf("%s must be a file of yours, readable only by you (chmod 600), in a directory only you can change", path)
 	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s is not a regular file", path)
-	}
-	if info.Mode().Perm()&0o077 != 0 || !ownedByUs(info) {
-		return "", fmt.Errorf("%s must be yours and readable only by you (chmod 600)", path)
-	}
-	raw, err := os.ReadFile(path) //nolint:gosec // a secret file the install's own config names
 	if err != nil {
 		return "", err
 	}

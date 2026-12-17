@@ -1,12 +1,14 @@
 package frontdesk
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"slices"
 	"strings"
@@ -36,10 +38,8 @@ func configCommand(home string, args []string, stdin io.Reader, stdout, stderr i
 	case len(args) > 1 && args[0] == "unset":
 		err = factoryconfig.Unset(home, args[1:])
 	case len(args) == 2 && args[0] == "secret":
-		if f, ok := stdin.(*os.File); ok {
-			if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
-				_, _ = fmt.Fprint(stderr, "Paste the secret, then press Enter and Ctrl-D: ")
-			}
+		if f, ok := stdin.(*os.File); ok && isTerminal(f) {
+			stdin = readHidden(ctx, f, stderr)
 		}
 		var path string
 		if path, err = factoryconfig.WriteSecret(home, args[1], stdin); err == nil {
@@ -135,4 +135,25 @@ func slackCheck(ctx context.Context, s factoryconfig.Slack, ok func(string), fix
 			ok(fmt.Sprintf("channel %s: #%s", name, jstr(info, "name")))
 		}
 	}
+}
+
+func isTerminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// readHidden asks for a secret on the terminal with echo off, so it shows neither on screen nor in
+// scrollback, and returns the line typed or pasted.
+func readHidden(ctx context.Context, tty *os.File, prompt io.Writer) io.Reader {
+	stty := func(arg string) {
+		cmd := exec.CommandContext(context.WithoutCancel(ctx), "stty", arg) //nolint:gosec // a fixed stty mode; echo must come back even after Ctrl-C
+		cmd.Stdin = tty
+		_ = cmd.Run()
+	}
+	stty("-echo")
+	defer stty("echo")
+	_, _ = fmt.Fprint(prompt, "Paste the secret, then press Enter: ")
+	line, _ := bufio.NewReader(tty).ReadString('\n')
+	_, _ = fmt.Fprintln(prompt)
+	return strings.NewReader(line)
 }

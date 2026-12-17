@@ -57,14 +57,11 @@ func Unset(home string, keys []string) error {
 
 func edit(home string, change func(map[string]any) error) error {
 	path := Path(home)
-	// edit the file a link points to, even one not made yet, and keep the link
+	// edit the file a link points to, and keep the link
 	if target, err := filepath.EvalSymlinks(path); err == nil {
 		path = target
-	} else if target, err := os.Readlink(path); err == nil {
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(path), target)
-		}
-		path = target
+	} else if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s links to a file that does not exist: create it, or remove the link", path)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -149,9 +146,9 @@ func WriteSecret(home, name string, r io.Reader) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	// a directory someone else can write, or a link to one, would let them swap the file
-	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 || !ownedByUs(info) {
-		return "", fmt.Errorf("%s must be your own directory, not a link, that only you can use (chmod 700)", dir)
+	// a directory someone else can change, a link to one, or one inside one would let them swap the file
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 || !ownedByUs(info) || !ourDir(filepath.Dir(dir)) {
+		return "", fmt.Errorf("%s must be your own directory, not a link, that only you can use (chmod 700), inside one only you can change", dir)
 	}
 	path := filepath.Join(dir, name)
 	return path, writePrivate(path, []byte(value+"\n"))

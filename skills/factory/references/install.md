@@ -103,7 +103,7 @@ Before you let agents work: read `SECURITY.md`. Run agents in isolated VMs and n
 
 ## Releases, health and Slack (factory.config)
 
-The factory ships and watches releases with your own deploy, rollback and health check, and posts through your own Slack app. Declare them in `~/.config/factory/factory.config` (JSON, mode 600). Every section is optional; leaving one out turns its feature off (Slack set up through `FRONTDESK_SLACK_*` settings keeps working without a `slack` section). The file runs commands, so it must be writable only by you. Secrets never go in the file: a `_file` field names a file only you can read.
+The factory ships and watches releases with your own deploy, rollback and health check, and posts through your own Slack app. Declare them in `~/.config/factory/factory.config` (JSON, mode 600). Every section is optional; leaving one out turns its feature off (Slack set up through `FRONTDESK_SLACK_*` settings keeps working without a `slack` section). The file runs commands, so it must be writable only by you. Secrets never go in the file: a `_file` field names a file only you can read, in a directory only you can change (as `~/.config/factory` is); `config secret` makes one.
 
 ```json
 {
