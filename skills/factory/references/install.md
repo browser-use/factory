@@ -138,12 +138,12 @@ Ask the person which of the three they want, then, for each, what it needs. Writ
 qs=~/software-factory/quickstart.sh
 $qs config set release.repo=acme/shop release.branch=main 'release.deploy.command=./scripts/deploy.sh "$SHA"' 'release.rollback.command=./scripts/deploy.sh "$PREVIOUS_SHA"'
 $qs config set health.url=https://shop.example.com/healthz          # or health.datadog.site=... and the rest of that row
-printf '%s\n' '<bot token>' | $qs config secret slack-bot              # prints the path of a file only you can read
+$qs config secret slack-bot                                           # the person pastes the bot token; prints the path of a file only they can read
 $qs config set slack.token_file=<that path> slack.channels.releases=C0123456789
 $qs config check                                                      # an ok or FIX line for each connection
 ```
 
-`key=value` sets text and `key:=value` sets JSON, such as `release.auto_rollback:=false` or `health.watch_minutes:=20`; `config unset <key>` removes a field or a section. A token or key goes only on stdin to `config secret`, never in an argument or in the file. `config check` tries the hooks' workflows with `gh`, probes health, signs in to Slack and checks that the bot is in each channel; fix each FIX line and run it again until it says All set.
+`key=value` sets text and `key:=value` sets JSON, such as `release.auto_rollback:=false` or `health.watch_minutes:=20`; `config unset <key>` removes a field or a section. A token or key goes only on stdin to `config secret`: the person runs it on the VM and pastes it, so it never lands in an argument, shell history, a chat or the file. `config check` tries the hooks' workflows with `gh`, probes health, signs in to Slack afresh and checks that the bot is in each channel; fix each FIX line and run it again until it says All set.
 
 Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.
 

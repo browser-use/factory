@@ -213,22 +213,12 @@ func (r *Runner) Rollback(ctx context.Context) error {
 
 // Check reads the config and takes one health probe, for setup.
 func (r *Runner) Check(ctx context.Context) error {
-	rel, err := r.release()
-	if err != nil {
-		return err
-	}
-	r.say("deploy: %s", hookText(rel.Deploy, rel))
-	if rel.Rollback != nil {
-		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
-	} else {
-		r.say("rollback: none (a regression is left to a person)")
-	}
-	for _, h := range []*factoryconfig.Hook{&rel.Deploy, rel.Rollback} {
-		if h != nil && h.Workflow != "" {
-			if err := r.gh(ctx, r.ghPath(), &bytes.Buffer{}, "workflow", "view", h.Workflow, "--repo", rel.Repo); err != nil {
-				return fmt.Errorf("gh cannot see workflow %s in %s (is it on the default branch, and is gh signed in with access?): %w", h.Workflow, rel.Repo, err)
-			}
+	if r.Config.Release != nil {
+		if err := r.checkHooks(ctx, *r.Config.Release); err != nil {
+			return err
 		}
+	} else {
+		r.say("release: none (releases are off; health alone is checked)")
 	}
 	if r.signalErr != nil {
 		return r.signalErr
@@ -254,6 +244,24 @@ func (r *Runner) Check(ctx context.Context) error {
 	r.say("health now: %s", describe(s))
 	if _, probe := r.Signal.(URLSignal); probe && s.ErrorRate > 0 {
 		return errors.New("the health URL did not answer 2xx")
+	}
+	return nil
+}
+
+// checkHooks shows the release hooks and makes sure gh can see each workflow one.
+func (r *Runner) checkHooks(ctx context.Context, rel factoryconfig.Release) error {
+	r.say("deploy: %s", hookText(rel.Deploy, rel))
+	if rel.Rollback != nil {
+		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
+	} else {
+		r.say("rollback: none (a regression is left to a person)")
+	}
+	for _, h := range []*factoryconfig.Hook{&rel.Deploy, rel.Rollback} {
+		if h != nil && h.Workflow != "" {
+			if err := r.gh(ctx, r.ghPath(), &bytes.Buffer{}, "workflow", "view", h.Workflow, "--repo", rel.Repo); err != nil {
+				return fmt.Errorf("gh cannot see workflow %s in %s (is it on the default branch, and is gh signed in with access?): %w", h.Workflow, rel.Repo, err)
+			}
+		}
 	}
 	return nil
 }

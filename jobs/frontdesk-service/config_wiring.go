@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -37,6 +36,11 @@ func configCommand(home string, args []string, stdin io.Reader, stdout, stderr i
 	case len(args) > 1 && args[0] == "unset":
 		err = factoryconfig.Unset(home, args[1:])
 	case len(args) == 2 && args[0] == "secret":
+		if f, ok := stdin.(*os.File); ok {
+			if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+				_, _ = fmt.Fprint(stderr, "Paste the secret, then press Enter and Ctrl-D: ")
+			}
+		}
 		var path string
 		if path, err = factoryconfig.WriteSecret(home, args[1], stdin); err == nil {
 			_, _ = fmt.Fprintln(stdout, path)
@@ -67,7 +71,7 @@ func configCheck(ctx context.Context, home string, out io.Writer) (problems int)
 	}
 	cfg, err := factoryconfig.Load(home)
 	if err != nil {
-		fix(err.Error(), "correct it with frontdesk-service config set or unset")
+		fix(err.Error(), "fix or remove "+factoryconfig.Path(home)+", then set it up again with frontdesk-service config set")
 		return problems
 	}
 	if cfg.Release == nil && cfg.Health == nil && cfg.Slack == nil {
@@ -91,7 +95,7 @@ func configCheck(ctx context.Context, home string, out io.Writer) (problems int)
 	}
 	if cfg.Slack != nil {
 		_, _ = fmt.Fprintln(out, "Slack")
-		slackCheck(ctx, home, *cfg.Slack, ok, fix)
+		slackCheck(ctx, *cfg.Slack, ok, fix)
 	}
 	if problems == 0 {
 		_, _ = fmt.Fprintln(out, "All set.")
@@ -99,14 +103,14 @@ func configCheck(ctx context.Context, home string, out io.Writer) (problems int)
 	return problems
 }
 
-func slackCheck(ctx context.Context, home string, s factoryconfig.Slack, ok func(string), fix func(string, string)) {
+func slackCheck(ctx context.Context, s factoryconfig.Slack, ok func(string), fix func(string, string)) {
 	token, err := s.Token()
 	if err != nil {
-		fix(err.Error(), "printf '%s\\n' '<bot token>' | frontdesk-service config secret slack-bot, then frontdesk-service config set slack.token_file=<the path it printed>")
+		fix(err.Error(), "run frontdesk-service config secret slack-bot and paste the bot token when it asks, then frontdesk-service config set slack.token_file=<the path it printed>")
 		return
 	}
 	slack.UseToken(slackAPI, token)
-	id, err := ownSlackIdentity(ctx, filepath.Join(slackStateDir(home), "own-app.json"), token)
+	id, err := ownSlackIdentity(ctx, "", token) // live: a revoked token must fail here
 	if id.User == "" {
 		fix(fmt.Sprintf("Slack: %v", err), "use the app's Bot User OAuth Token (xoxb-...) from its OAuth & Permissions page")
 		return

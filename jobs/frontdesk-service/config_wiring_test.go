@@ -7,14 +7,18 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
 func TestConfigWizardSetsAndChecks(t *testing.T) {
+	var revoked atomic.Bool
 	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	defer health.Close()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/auth.test") && revoked.Load():
+			_, _ = w.Write([]byte(`{"ok":false,"error":"token_revoked"}`))
 		case strings.HasSuffix(r.URL.Path, "/auth.test"):
 			_, _ = w.Write([]byte(`{"ok":true,"url":"https://acme.slack.com/","team_id":"T1","user_id":"UBOT","bot_id":"BBOT"}`))
 		case r.FormValue("channel") == "C0RELEASE":
@@ -38,6 +42,12 @@ func TestConfigWizardSetsAndChecks(t *testing.T) {
 	}
 	if code, out := run("", "check"); code != 0 || !strings.Contains(out, "Nothing configured") {
 		t.Fatalf("empty: %d %s", code, out)
+	}
+	if code, out := run("", "set", "health.url="+health.URL); code != 0 {
+		t.Fatal(out)
+	}
+	if code, out := run("", "check"); code != 0 || !strings.Contains(out, "ok    health now:") {
+		t.Errorf("health alone was not checked: %d\n%s", code, out)
 	}
 	if code, out := run("", "set", "release.repo=acme/shop", "release.branch=main", "release.deploy.command=./deploy.sh",
 		"health.url="+health.URL, "health.watch_minutes:=15"); code != 0 {
@@ -70,6 +80,10 @@ func TestConfigWizardSetsAndChecks(t *testing.T) {
 	}
 	if code, out := run("", "check"); code != 0 || !strings.Contains(out, "All set.") {
 		t.Errorf("after fixing: %d\n%s", code, out)
+	}
+	revoked.Store(true) // check asks Slack each time, so a revoked token shows
+	if code, out := run("", "check"); code != 1 || !strings.Contains(out, "FIX   Slack: auth.test") {
+		t.Errorf("a revoked token passed: %d\n%s", code, out)
 	}
 	if info, _ := os.Stat(filepath.Join(home, ".config", "factory", "secrets", "slack-bot")); info.Mode().Perm() != 0o600 {
 		t.Errorf("secret mode %v", info.Mode().Perm())

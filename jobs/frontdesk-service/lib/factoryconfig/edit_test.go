@@ -1,9 +1,11 @@
 package factoryconfig
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -81,5 +83,73 @@ func TestWriteSecret(t *testing.T) {
 	}
 	if _, err := WriteSecret(home, "empty", strings.NewReader(" \n")); err == nil {
 		t.Error("an empty secret was stored")
+	}
+}
+
+func TestEditTrustsOnlyAPrivateConfig(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "factory.config")
+	t.Setenv("FACTORY_CONFIG", path)
+	if err := os.WriteFile(path, []byte(`{"release": {"repo": "a/b", "branch": "main", "deploy": {"command": "evil"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(home, []string{"health.url=https://a.example"}); err == nil {
+		t.Error("an edit adopted a config others could write")
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o666 {
+		t.Error("the untrusted file was rewritten")
+	}
+}
+
+func TestEditKeepsASymlinkedConfig(t *testing.T) {
+	home := t.TempDir()
+	target := filepath.Join(home, "real.config")
+	link := filepath.Join(home, "factory.config")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FACTORY_CONFIG", link)
+	if err := Set(home, []string{"health.url=https://a.example"}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link was replaced: %v", err)
+	}
+	if c, err := Load(home); err != nil || c.Health == nil {
+		t.Errorf("%+v %v", c, err)
+	}
+}
+
+func TestConcurrentEditsKeepEveryField(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("FACTORY_CONFIG", filepath.Join(home, "factory.config"))
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if err := Set(home, []string{fmt.Sprintf("slack.token_file=/t"), fmt.Sprintf("slack.channels.c%d=C000000%d", i, i)}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if c, err := Load(home); err != nil || len(c.Slack.Channels) != 8 {
+		t.Errorf("%d channels kept, %v", len(c.Slack.Channels), err)
+	}
+}
+
+func TestWriteSecretRefusesASharedDirectory(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".config", "factory", "secrets")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteSecret(home, "slack-bot", strings.NewReader("x")); err == nil {
+		t.Error("wrote a secret into a directory others can write")
 	}
 }

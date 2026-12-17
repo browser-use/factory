@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -56,13 +57,33 @@ func Unset(home string, keys []string) error {
 
 func edit(home string, change func(map[string]any) error) error {
 	path := Path(home)
-	doc := map[string]any{}
-	raw, err := os.ReadFile(path) //nolint:gosec // the install's own config path
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
+	// edit the file a link points to, even one not made yet, and keep the link
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	} else if target, err := os.Readlink(path); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = target
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
-	case json.Unmarshal(raw, &doc) != nil || doc == nil:
+	}
+	// one edit at a time, so two steps run together cannot drop each other's fields
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // beside the install's own config
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	raw, err := readTrusted(path)
+	if err != nil {
+		return err
+	}
+	doc := map[string]any{}
+	if raw != nil && (json.Unmarshal(raw, &doc) != nil || doc == nil) {
 		return fmt.Errorf("%s is not a JSON object: fix or remove it first", path)
 	}
 	if err := change(doc); err != nil {
@@ -124,7 +145,15 @@ func WriteSecret(home, name string, r io.Reader) (string, error) {
 	if value == "" {
 		return "", errors.New("no secret on stdin")
 	}
-	path := filepath.Join(home, ".config", "factory", "secrets", name)
+	dir := filepath.Join(home, ".config", "factory", "secrets")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// a directory someone else can write, or a link to one, would let them swap the file
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 || !ownedByUs(info) {
+		return "", fmt.Errorf("%s must be your own directory, not a link, that only you can use (chmod 700)", dir)
+	}
+	path := filepath.Join(dir, name)
 	return path, writePrivate(path, []byte(value+"\n"))
 }
 

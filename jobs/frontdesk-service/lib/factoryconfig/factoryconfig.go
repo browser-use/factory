@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -88,22 +89,33 @@ func Path(home string) string {
 // Load reads and checks the file. A missing file is an empty Config, not an error. The file
 // names commands the factory runs, so only its owner may be able to change it.
 func Load(home string) (Config, error) {
-	path := Path(home)
-	info, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return Config{}, nil
-	}
-	if err != nil {
-		return Config{}, err
-	}
-	if info.Mode().Perm()&0o022 != 0 {
-		return Config{}, fmt.Errorf("factory.config: %s must be writable only by its owner (chmod 600)", path)
-	}
-	raw, err := os.ReadFile(path) //nolint:gosec // the install's own config path
-	if err != nil {
+	raw, err := readTrusted(Path(home))
+	if raw == nil || err != nil {
 		return Config{}, err
 	}
 	return Parse(raw, home)
+}
+
+// readTrusted reads the file only if no one but its owner, the install's user, can have changed
+// it; a missing file reads as nil.
+func readTrusted(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode().Perm()&0o022 != 0 || !ownedByUs(info) {
+		return nil, fmt.Errorf("factory.config: %s must be yours and writable only by you (chmod 600)", path)
+	}
+	return os.ReadFile(path) //nolint:gosec // the install's own config path
+}
+
+// ownedByUs says whether the install's user owns the file, so nobody else can change its mode or contents.
+func ownedByUs(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Getuid()
 }
 
 // Parse decodes and checks the file's contents. Unknown fields are refused, so a typo is not silently ignored.
@@ -215,8 +227,8 @@ func Secret(path string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("%s is not a regular file", path)
 	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s must be readable only by its owner (chmod 600)", path)
+	if info.Mode().Perm()&0o077 != 0 || !ownedByUs(info) {
+		return "", fmt.Errorf("%s must be yours and readable only by you (chmod 600)", path)
 	}
 	raw, err := os.ReadFile(path) //nolint:gosec // a secret file the install's own config names
 	if err != nil {
