@@ -175,8 +175,12 @@ func (r *Runner) Rollback(ctx context.Context) error {
 		return errors.New("no release recorded yet")
 	}
 	current := past[len(past)-1]
-	if current.Verdict == RolledBack {
+	switch current.Verdict {
+	case RolledBack:
 		return fmt.Errorf("%s was already rolled back", current.SHA)
+	case Healthy, Regression:
+	default: // a deploy that failed or stopped: what is live is unknown, so a person checks first
+		return fmt.Errorf("the last release (%s) ended %s: check what is live before rolling back", current.SHA, current.Verdict)
 	}
 	previous := lastHealthy(past[:len(past)-1])
 	if previous == "" {

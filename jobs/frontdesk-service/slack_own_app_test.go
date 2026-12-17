@@ -53,8 +53,9 @@ func TestOwnSlackAppCarriesItsToken(t *testing.T) {
 		t.Errorf("Authorization headers %q, want the token from the file on each call", auths)
 	}
 	// a second start reads the identity from its cache
-	if err := useOwnSlackApp(&slack.Config{}, home); err != nil || len(auths) != 2 {
-		t.Errorf("identity asked again: %v, %d calls", err, len(auths))
+	var again slack.Config
+	if err := useOwnSlackApp(&again, home); err != nil || len(auths) != 2 || again.BotUser != "UBOT" || again.BotID != "BBOT" || again.Workspace != "acme" {
+		t.Errorf("second start: %+v %v, %d calls", again, err, len(auths))
 	}
 }
 

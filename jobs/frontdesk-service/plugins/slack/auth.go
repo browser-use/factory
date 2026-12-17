@@ -18,7 +18,7 @@ func authorize(req *http.Request) {
 		req.Header = http.Header{}
 	}
 	tokens.Range(func(api, token any) bool {
-		if strings.HasPrefix(req.URL.String(), api.(string)) {
+		if req.Header.Get("Authorization") == "" && strings.HasPrefix(req.URL.String(), api.(string)) { // a caller's own credentials stay
 			req.Header.Set("Authorization", "Bearer "+token.(string))
 			return false
 		}

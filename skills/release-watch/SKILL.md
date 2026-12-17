@@ -16,7 +16,7 @@ connectors: []
 
 ## The judgement
 - Baseline: one 5-minute window sampled right before the deploy hook runs.
-- After the deploy: 5-minute windows for `health.watch_minutes` (30 by default, at least 15 so three windows fit).
+- After the deploy: 5-minute windows for `health.watch_minutes` (30 by default, at least 15 so three windows fit), rounded up to whole windows: 19 minutes watches 20.
 - A window is bad when it is clearly worse than the baseline (error rate up by at least 2 points and at least doubled, or p95 up by at least 200 ms and at least doubled, or traffic halved where there were at least 100 requests) and, where any of the last 5 healthy releases has that window, also worse than their median there, so a dip every deploy shows is not a regression. With no history yet (an install's first release) the baseline alone decides.
 - A regression is confirmed after 3 bad windows in a row. Then the rollback hook runs back to the last healthy release, unless `release.auto_rollback` is false or there is no rollback hook. An install's first release has no healthy release to go back to, so it is left to a person (exit 3).
 - Each release's baseline, windows and verdict go to `~/.local/state/factory/releases.jsonl`; the next release compares with them.

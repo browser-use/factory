@@ -156,6 +156,9 @@ func (s Slack) Token() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("slack token: %w", err)
 	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("slack token: %s is not a regular file", s.TokenFile)
+	}
 	if info.Mode().Perm()&0o077 != 0 {
 		return "", fmt.Errorf("slack token: %s must be readable only by its owner (chmod 600)", s.TokenFile)
 	}
