@@ -239,9 +239,16 @@ func expandHome(p, home string) string {
 	return p
 }
 
-// validBranch keeps to plain git branch names: safe characters, no "..", "//" or "@{", and no
-// trailing "/", "." or ".lock".
+// validBranch keeps to plain git branch names: safe characters, and no empty component, no
+// component starting with "." or ending in ".lock", no ".." and no trailing ".".
 func validBranch(b string) bool {
-	return branchName.MatchString(b) && !strings.Contains(b, "..") && !strings.Contains(b, "//") &&
-		!strings.HasSuffix(b, "/") && !strings.HasSuffix(b, ".") && !strings.HasSuffix(b, ".lock")
+	if !branchName.MatchString(b) || strings.Contains(b, "..") || strings.HasSuffix(b, ".") {
+		return false
+	}
+	for part := range strings.SplitSeq(b, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
 }

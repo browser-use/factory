@@ -105,6 +105,8 @@ func TestParseWorkflowAndDatadog(t *testing.T) {
 		"workflow, no branch":  `{"release": {"repo": "a/b", "deploy": {"workflow": "d.yml"}}}`,
 		"branch with ..":       `{"release": {"repo": "a/b", "branch": "release..prod", "deploy": {"command": "x"}}}`,
 		"branch ending .lock":  `{"release": {"repo": "a/b", "branch": "main.lock", "deploy": {"command": "x"}}}`,
+		"hidden component":     `{"release": {"repo": "a/b", "branch": "_release/.hidden", "deploy": {"command": "x"}}}`,
+		"inner .lock":          `{"release": {"repo": "a/b", "branch": "_release/foo.lock/bar", "deploy": {"command": "x"}}}`,
 		"workflow path":        `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": "../d.yml"}}}`,
 		"workflow dot-dot":     `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": ".."}}}`,
 		"workflow blank":       `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": " "}}}`,
