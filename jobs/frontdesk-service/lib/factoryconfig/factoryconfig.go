@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -88,22 +89,60 @@ func Path(home string) string {
 // Load reads and checks the file. A missing file is an empty Config, not an error. The file
 // names commands the factory runs, so only its owner may be able to change it.
 func Load(home string) (Config, error) {
-	path := Path(home)
-	info, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return Config{}, nil
-	}
-	if err != nil {
-		return Config{}, err
-	}
-	if info.Mode().Perm()&0o022 != 0 {
-		return Config{}, fmt.Errorf("factory.config: %s must be writable only by its owner (chmod 600)", path)
-	}
-	raw, err := os.ReadFile(path) //nolint:gosec // the install's own config path
-	if err != nil {
+	raw, err := readTrusted(Path(home))
+	if raw == nil || err != nil {
 		return Config{}, err
 	}
 	return Parse(raw, home)
+}
+
+// readTrusted reads the file only if no one but its owner, the install's user, can have changed
+// it; a missing file reads as nil.
+func readTrusted(path string) ([]byte, error) {
+	raw, err := readPrivate(path, 0o022)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if errors.Is(err, errNotPrivate) {
+		return nil, fmt.Errorf("factory.config: %s must be a file, not a link, that only you can change (chmod 600), in a directory only you can change (chmod go-w on it)", path)
+	}
+	return raw, err
+}
+
+var errNotPrivate = errors.New("not private")
+
+// readPrivate reads a regular file that is ours, with none of the mode bits in deny, in a directory
+// only we can change; it checks and reads the same open file, so the file cannot be swapped between.
+// A link is refused: what it leads to could be changed by whoever can change any directory on the way.
+func readPrivate(path string, deny os.FileMode) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) //nolint:gosec // the install's own config or a secret file it names
+	if errors.Is(err, syscall.ELOOP) {
+		return nil, errNotPrivate
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&deny != 0 || !ownedByUs(info) || !ourDir(filepath.Dir(path)) {
+		return nil, errNotPrivate
+	}
+	return io.ReadAll(f)
+}
+
+// ourDir says whether a directory is ours and no one else can add, remove or rename files in it.
+func ourDir(dir string) bool {
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir() && info.Mode().Perm()&0o022 == 0 && ownedByUs(info)
+}
+
+// ownedByUs says whether the install's user owns the file, so nobody else can change its mode or contents.
+func ownedByUs(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Getuid()
 }
 
 // Parse decodes and checks the file's contents. Unknown fields are refused, so a typo is not silently ignored.
@@ -208,17 +247,10 @@ func (s Slack) Token() (string, error) {
 
 // Secret reads a secret from a file that only its owner can read.
 func Secret(path string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
+	raw, err := readPrivate(path, 0o077)
+	if errors.Is(err, errNotPrivate) {
+		return "", fmt.Errorf("%s must be a file of yours, not a link, readable only by you (chmod 600), in a directory only you can change (chmod go-w on it)", path)
 	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s is not a regular file", path)
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s must be readable only by its owner (chmod 600)", path)
-	}
-	raw, err := os.ReadFile(path) //nolint:gosec // a secret file the install's own config names
 	if err != nil {
 		return "", err
 	}

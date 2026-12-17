@@ -91,7 +91,7 @@ func useOwnSlackApp(cfg *slack.Config, home string) error {
 	if cfg.BotUser != "" && cfg.BotID != "" && cfg.Workspace != "" && ourSlackTeam != "" {
 		return nil
 	}
-	id, err := ownSlackIdentity(filepath.Join(slackStateDir(home), "own-app.json"), token)
+	id, err := ownSlackIdentity(context.Background(), filepath.Join(slackStateDir(home), "own-app.json"), token)
 	if id.User == "" {
 		return err
 	}
@@ -121,31 +121,23 @@ type slackIdentity struct {
 	Workspace string `json:"workspace"`
 }
 
-func ownSlackIdentity(path, token string) (slackIdentity, error) {
+func ownSlackIdentity(ctx context.Context, path, token string) (slackIdentity, error) {
 	sum := sha256.Sum256([]byte(token))
 	key := hex.EncodeToString(sum[:])
 	var id slackIdentity
+	if path == "" { // asked live, and kept nowhere
+		return slackAuth(ctx, key)
+	}
 	// trusted only when no one else can have written it
 	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 == 0 {
 		if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &id) == nil && id.Token == key { //nolint:gosec // our own state file
 			return id, nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	answer, err := (slack.Config{ReadAPI: slackAPI}).NewReader().WithCancelableWait().Call(ctx, "auth.test", nil)
+	id, err := slackAuth(ctx, key)
 	if err != nil {
-		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
+		return id, err
 	}
-	u, err := url.Parse(jstr(answer, "url"))
-	if err != nil {
-		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
-	}
-	workspace, ok := strings.CutSuffix(u.Hostname(), ".slack.com")
-	if !ok || jstr(answer, "user_id") == "" || jstr(answer, "bot_id") == "" {
-		return slackIdentity{}, errors.New("auth.test: the token is not a bot token")
-	}
-	id = slackIdentity{Token: key, User: jstr(answer, "user_id"), BotID: jstr(answer, "bot_id"), Team: jstr(answer, "team_id"), Workspace: workspace}
 	raw, err := json.Marshal(id)
 	if err != nil {
 		return id, err
@@ -167,6 +159,25 @@ func ownSlackIdentity(path, token string) (slackIdentity, error) {
 		_ = os.Remove(tmp.Name())
 	}
 	return id, err
+}
+
+// slackAuth asks Slack who the token is, with auth.test; key is the token's hash, kept with the answer.
+func slackAuth(ctx context.Context, key string) (slackIdentity, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	answer, err := (slack.Config{ReadAPI: slackAPI}).NewReader().WithCancelableWait().Call(ctx, "auth.test", nil)
+	if err != nil {
+		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
+	}
+	u, err := url.Parse(jstr(answer, "url"))
+	if err != nil {
+		return slackIdentity{}, fmt.Errorf("auth.test: %w", err)
+	}
+	workspace, ok := strings.CutSuffix(u.Hostname(), ".slack.com")
+	if !ok || jstr(answer, "user_id") == "" || jstr(answer, "bot_id") == "" {
+		return slackIdentity{}, errors.New("auth.test: the token is not a bot token")
+	}
+	return slackIdentity{Token: key, User: jstr(answer, "user_id"), BotID: jstr(answer, "bot_id"), Team: jstr(answer, "team_id"), Workspace: workspace}, nil
 }
 
 func slackStateDir(home string) string { return filepath.Join(home, ".local", "state", "slack") }

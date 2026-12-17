@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/browser-use/factory/jobs/frontdesk-service/factory"
@@ -43,7 +44,7 @@ const (
 )
 
 func Plugin() factory.Plugin {
-	return factory.Plugin{Name: "plugins/release", Version: "1", Commands: []string{"release"}}
+	return factory.Plugin{Name: "plugins/release", Version: "1", Commands: []string{"release", "config"}}
 }
 
 // Record is one release in the history.
@@ -212,15 +213,12 @@ func (r *Runner) Rollback(ctx context.Context) error {
 
 // Check reads the config and takes one health probe, for setup.
 func (r *Runner) Check(ctx context.Context) error {
-	rel, err := r.release()
-	if err != nil {
-		return err
-	}
-	r.say("deploy: %s", hookText(rel.Deploy, rel))
-	if rel.Rollback != nil {
-		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
+	if r.Config.Release != nil {
+		if err := r.checkHooks(ctx, *r.Config.Release); err != nil {
+			return err
+		}
 	} else {
-		r.say("rollback: none (a regression is left to a person)")
+		r.say("release: none (releases are off; health alone is checked)")
 	}
 	if r.signalErr != nil {
 		return r.signalErr
@@ -250,11 +248,30 @@ func (r *Runner) Check(ctx context.Context) error {
 	return nil
 }
 
+// checkHooks shows the release hooks and makes sure gh can see each workflow one.
+func (r *Runner) checkHooks(ctx context.Context, rel factoryconfig.Release) error {
+	r.say("deploy: %s", hookText(rel.Deploy, rel))
+	if rel.Rollback != nil {
+		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
+	} else {
+		r.say("rollback: none (a regression is left to a person)")
+	}
+	for _, h := range []*factoryconfig.Hook{&rel.Deploy, rel.Rollback} {
+		if h != nil && h.Workflow != "" {
+			said, err := exec.CommandContext(ctx, r.ghPath(), "workflow", "view", h.Workflow, "--repo", rel.Repo).CombinedOutput() //nolint:gosec // fixed gh subcommand; values are separate arguments
+			if err != nil {
+				return fmt.Errorf("gh cannot see workflow %s in %s (is it on the default branch, and is gh signed in with access?): %w: %s", h.Workflow, rel.Repo, err, strings.TrimSpace(string(said)))
+			}
+		}
+	}
+	return nil
+}
+
 func hookText(h factoryconfig.Hook, rel factoryconfig.Release) string {
 	if h.Workflow != "" {
 		return fmt.Sprintf("workflow %s in %s on %s", h.Workflow, rel.Repo, rel.Branch)
 	}
-	return h.Command
+	return h.Command + " (a command: check shows it but does not run it)"
 }
 
 func (r *Runner) release() (factoryconfig.Release, error) {

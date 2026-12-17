@@ -19,10 +19,7 @@ var runURL = regexp.MustCompile(`/actions/runs/([0-9]+)`)
 // that revision, and every other value is passed as written.
 func (r *Runner) dispatch(ctx context.Context, hook factoryconfig.Hook, sha, previous string) error {
 	rel := *r.Config.Release
-	gh := r.GH
-	if gh == "" {
-		gh = "gh"
-	}
+	gh := r.ghPath()
 	args := []string{"workflow", "run", hook.Workflow, "--repo", rel.Repo, "--ref", rel.Branch}
 	keys := make([]string, 0, len(hook.Inputs))
 	for k := range hook.Inputs {
@@ -51,6 +48,13 @@ func (r *Runner) dispatch(ctx context.Context, hook factoryconfig.Hook, sha, pre
 	}
 	r.say("following run %s of %s", m[1], hook.Workflow)
 	return r.gh(ctx, gh, nil, "run", "watch", string(m[1]), "--repo", rel.Repo, "--exit-status", "--interval", "15")
+}
+
+func (r *Runner) ghPath() string {
+	if r.GH == "" {
+		return "gh"
+	}
+	return r.GH
 }
 
 // gh runs the gh CLI; its output goes to out, or to the release log.

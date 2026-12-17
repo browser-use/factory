@@ -103,7 +103,7 @@ Before you let agents work: read `SECURITY.md`. Run agents in isolated VMs and n
 
 ## Releases, health and Slack (factory.config)
 
-The factory ships and watches releases with your own deploy, rollback and health check, and posts through your own Slack app. Declare them in `~/.config/factory/factory.config` (JSON, mode 600). Every section is optional; leaving one out turns its feature off (Slack set up through `FRONTDESK_SLACK_*` settings keeps working without a `slack` section). The file runs commands, so it must be writable only by you. Secrets never go in the file: a `_file` field names a file only you can read.
+The factory ships and watches releases with your own deploy, rollback and health check, and posts through your own Slack app. Declare them in `~/.config/factory/factory.config` (JSON, mode 600). Every section is optional; leaving one out turns its feature off (Slack set up through `FRONTDESK_SLACK_*` settings keeps working without a `slack` section). The file runs commands, so it must be writable only by you. Secrets never go in the file: a `_file` field names a file only you can read, in a directory only you can change (as `~/.config/factory` is); `config secret` makes one.
 
 ```json
 {
@@ -130,7 +130,22 @@ The factory ships and watches releases with your own deploy, rollback and health
 | `health.watch_minutes` | How long each release is watched: 30 by default, at least 15. |
 | `slack.token_file`, `slack.channels` | Your Slack app's bot token file and the channel ids for release results and incidents (skill `slack`). |
 
-Check it with `frontdesk-service release check`. Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.
+### Set it up step by step
+
+Ask the person which of the three they want, then, for each, what it needs. Releases need a health section too: `release check` and `release deploy` refuse to run without one. Write each section in one call, since every call must leave the file valid; running a step again changes nothing.
+
+```sh
+qs=~/software-factory/quickstart.sh
+$qs config set release.repo=acme/shop release.branch=main 'release.deploy.command=./scripts/deploy.sh "$SHA"' 'release.rollback.command=./scripts/deploy.sh "$PREVIOUS_SHA"'
+$qs config set health.url=https://shop.example.com/healthz          # or health.datadog.site=... and the rest of that row
+$qs config secret slack-bot                                           # the person pastes the bot token and presses Enter
+$qs config set slack.token_file=$HOME/.config/factory/secrets/slack-bot slack.channels.releases=C0123456789
+$qs config check                                                      # an ok or FIX line for each connection
+```
+
+`key=value` sets text and `key:=value` sets JSON, such as `release.auto_rollback:=false` or `health.watch_minutes:=20`; `config unset <key>` removes a field or a section. A token or key goes only on stdin to `config secret`: the person runs it on the VM and pastes it (on a terminal it is hidden and ends at Enter; piped, it ends at end of input), so it never lands in an argument, shell history, a chat or the file. The config and secret files must be plain files, not links. `config check` tries the hooks' workflows with `gh`, probes health, signs in to Slack afresh and checks that the bot is in each channel; fix each FIX line and run it again until it says All set.
+
+Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.
 
 ## Front desk agent
 

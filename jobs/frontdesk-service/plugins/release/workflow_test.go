@@ -3,8 +3,10 @@ package release
 import (
 	"bytes"
 	"context"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -67,5 +69,24 @@ func TestWorkflowHookWithoutARunURL(t *testing.T) {
 	}
 	if calls, _ := os.ReadFile(log); strings.Contains(string(calls), "run watch") {
 		t.Error("followed a run it could not name")
+	}
+}
+
+func TestCheckFindsTheWorkflow(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	for _, view := range []int{0, 1} {
+		dir := t.TempDir()
+		gh := filepath.Join(dir, "gh")
+		script := "#!/bin/sh\n[ \"$1 $2 $3 $4 $5\" = 'workflow view deploy.yml --repo acme/shop' ] && exit " + strconv.Itoa(view) + "\nexit 9\n"
+		if err := os.WriteFile(gh, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r, out := runner(t, srv.URL, "", "", nil)
+		r.GH, r.Config.Release.Deploy = gh, factoryconfig.Hook{Workflow: "deploy.yml"}
+		err := r.Check(context.Background())
+		if (err == nil) != (view == 0) {
+			t.Errorf("gh workflow view exit %d: check said %v\n%s", view, err, out)
+		}
 	}
 }

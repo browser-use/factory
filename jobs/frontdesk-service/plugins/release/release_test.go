@@ -325,10 +325,11 @@ func TestCheckShowsTheHooks(t *testing.T) {
 	r, out := runner(t, srv.URL, "", "", nil)
 	r.Config.Release.Deploy = factoryconfig.Hook{Workflow: "deploy.yml"}
 	r.Config.Release.Rollback = &factoryconfig.Hook{Command: "./rollback.sh"}
+	r.GH = "true" // gh workflow view finds it
 	if err := r.Check(context.Background()); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{"deploy: workflow deploy.yml in acme/shop on main", "rollback: ./rollback.sh (automatic: true)"} {
+	for _, want := range []string{"deploy: workflow deploy.yml in acme/shop on main", "rollback: ./rollback.sh (a command: check shows it but does not run it) (automatic: true)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}

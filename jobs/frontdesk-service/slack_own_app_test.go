@@ -80,13 +80,13 @@ func TestOwnSlackIdentityCache(t *testing.T) {
 	slack.UseToken(slackAPI, "xoxb-cache")
 
 	path := filepath.Join(t.TempDir(), "own-app.json")
-	if _, err := ownSlackIdentity(path, "xoxb-cache"); err != nil {
+	if _, err := ownSlackIdentity(context.Background(), path, "xoxb-cache"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(path, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := ownSlackIdentity(path, "xoxb-cache"); err != nil || id.User != "UBOT" || calls != 2 {
+	if id, err := ownSlackIdentity(context.Background(), path, "xoxb-cache"); err != nil || id.User != "UBOT" || calls != 2 {
 		t.Errorf("a shared cache was trusted: %+v %v, %d calls", id, err, calls)
 	}
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
@@ -96,7 +96,7 @@ func TestOwnSlackIdentityCache(t *testing.T) {
 	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	id, err := ownSlackIdentity(filepath.Join(blocked, "own-app.json"), "xoxb-cache")
+	id, err := ownSlackIdentity(context.Background(), filepath.Join(blocked, "own-app.json"), "xoxb-cache")
 	if err == nil || id.User != "UBOT" {
 		t.Errorf("an unwritable cache lost the identity: %+v %v", id, err)
 	}
