@@ -65,3 +65,38 @@ func TestNoSlackSectionLeavesSlackOff(t *testing.T) {
 		t.Errorf("no config: %q %v", cfg.BotAPI, err)
 	}
 }
+
+// A cache others could have written is not trusted, and a cache that cannot be written still yields the identity.
+func TestOwnSlackIdentityCache(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"ok":true,"url":"https://acme.slack.com/","team_id":"T1","user_id":"UBOT","bot_id":"BBOT"}`))
+	}))
+	defer srv.Close()
+	defer func(api string) { slackAPI = api }(slackAPI)
+	slackAPI = srv.URL + "/api/"
+	slack.UseToken(slackAPI, "xoxb-cache")
+
+	path := filepath.Join(t.TempDir(), "own-app.json")
+	if _, err := ownSlackIdentity(path, "xoxb-cache"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := ownSlackIdentity(path, "xoxb-cache"); err != nil || id.User != "UBOT" || calls != 2 {
+		t.Errorf("a shared cache was trusted: %+v %v, %d calls", id, err, calls)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("cache left at %v", info.Mode().Perm())
+	}
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := ownSlackIdentity(filepath.Join(blocked, "own-app.json"), "xoxb-cache")
+	if err == nil || id.User != "UBOT" {
+		t.Errorf("an unwritable cache lost the identity: %+v %v", id, err)
+	}
+}
