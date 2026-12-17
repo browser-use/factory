@@ -20,7 +20,7 @@ func OpenManifest() []ManifestEntry {
 		{Descriptor: factory.Plugin{Name: "plugins/usage", Version: "1", Commands: []string{"tokens"}}, Policy: unsupported},
 		{Descriptor: factory.Plugin{Name: "plugins/exevms", Version: "1", Commands: []string{"disk-clean", "job-tmp", "vm-archive", "vm-facts"}}, Policy: unsupported},
 		{Descriptor: factory.Plugin{Name: "plugins/alerts", Version: "1", Commands: []string{"alert", "alert-check", "alert-brief"}}, Policy: unsupported},
-		{Descriptor: factory.Plugin{Name: "plugins/release", Version: "1", Commands: []string{"release"}}, Policy: unsupported},
+		{Descriptor: factory.Plugin{Name: "plugins/release", Version: "1", Commands: []string{"release", "config"}}, Policy: unsupported},
 		{Descriptor: factory.Plugin{Name: "plugins/crosstalk"}, Policy: unsupported},
 		{Descriptor: factory.Plugin{Name: "plugins/github"}, Policy: unsupported},
 	}

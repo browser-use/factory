@@ -26,7 +26,7 @@ func TestPublicCommandIsOpenComposition(t *testing.T) {
 		t.Fatalf("help: %v; output: %s", err, out)
 	}
 	words := strings.Fields(string(out))
-	for _, open := range []string{"slack", "tokens", "vm-facts", "alert", "release"} {
+	for _, open := range []string{"slack", "tokens", "vm-facts", "alert", "release", "config"} {
 		if !slices.Contains(words, open) {
 			t.Errorf("open command %q missing from %s", open, out)
 		}

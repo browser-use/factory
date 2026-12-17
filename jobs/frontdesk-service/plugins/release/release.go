@@ -10,6 +10,7 @@ package release
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,7 @@ const (
 )
 
 func Plugin() factory.Plugin {
-	return factory.Plugin{Name: "plugins/release", Version: "1", Commands: []string{"release"}}
+	return factory.Plugin{Name: "plugins/release", Version: "1", Commands: []string{"release", "config"}}
 }
 
 // Record is one release in the history.
@@ -221,6 +222,13 @@ func (r *Runner) Check(ctx context.Context) error {
 		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
 	} else {
 		r.say("rollback: none (a regression is left to a person)")
+	}
+	for _, h := range []*factoryconfig.Hook{&rel.Deploy, rel.Rollback} {
+		if h != nil && h.Workflow != "" {
+			if err := r.gh(ctx, r.ghPath(), &bytes.Buffer{}, "workflow", "view", h.Workflow, "--repo", rel.Repo); err != nil {
+				return fmt.Errorf("gh cannot see workflow %s in %s (is it on the default branch, and is gh signed in with access?): %w", h.Workflow, rel.Repo, err)
+			}
+		}
 	}
 	if r.signalErr != nil {
 		return r.signalErr

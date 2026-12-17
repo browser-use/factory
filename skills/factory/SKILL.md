@@ -29,6 +29,7 @@ Build first (`./setup.sh`); the binary is `dist/frontdesk-service`. With no argu
 | `ask --todo --title '<title>' <task> '<text>'` | Posts a card that waits on a person (needs `CARD_ROOT` set to the checkout) |
 | `cards` | Lists open cards: what is waiting on people |
 | `release check` / `release deploy <sha>` / `release rollback` | Checks factory.config, ships and watches a release, rolls back (skill `release`) |
+| `config set` / `unset` / `secret <name>` / `check` | Sets up factory.config one checked step at a time and verifies each connection ([install guide](references/install.md#set-it-up-step-by-step)) |
 
 ## Rules agents keep
 

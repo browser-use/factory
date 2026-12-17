@@ -130,7 +130,22 @@ The factory ships and watches releases with your own deploy, rollback and health
 | `health.watch_minutes` | How long each release is watched: 30 by default, at least 15. |
 | `slack.token_file`, `slack.channels` | Your Slack app's bot token file and the channel ids for release results and incidents (skill `slack`). |
 
-Check it with `frontdesk-service release check`. Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.
+### Set it up step by step
+
+Ask the person which of the three they want, then, for each, what it needs. Write each section in one call, since every call must leave the file valid; running a step again changes nothing.
+
+```sh
+qs=~/software-factory/quickstart.sh
+$qs config set release.repo=acme/shop release.branch=main 'release.deploy.command=./scripts/deploy.sh "$SHA"' 'release.rollback.command=./scripts/deploy.sh "$PREVIOUS_SHA"'
+$qs config set health.url=https://shop.example.com/healthz          # or health.datadog.site=... and the rest of that row
+printf '%s\n' '<bot token>' | $qs config secret slack-bot              # prints the path of a file only you can read
+$qs config set slack.token_file=<that path> slack.channels.releases=C0123456789
+$qs config check                                                      # an ok or FIX line for each connection
+```
+
+`key=value` sets text and `key:=value` sets JSON, such as `release.auto_rollback:=false` or `health.watch_minutes:=20`; `config unset <key>` removes a field or a section. A token or key goes only on stdin to `config secret`, never in an argument or in the file. `config check` tries the hooks' workflows with `gh`, probes health, signs in to Slack and checks that the bot is in each channel; fix each FIX line and run it again until it says All set.
+
+Agents release with `frontdesk-service release deploy <sha>` after a person approves the card (skills `release` and `release-watch`). `FACTORY_CONFIG` overrides the file's path.
 
 ## Front desk agent
 

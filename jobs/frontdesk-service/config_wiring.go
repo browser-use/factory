@@ -1,0 +1,134 @@
+package frontdesk
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/browser-use/factory/jobs/frontdesk-service/lib/factoryconfig"
+	"github.com/browser-use/factory/jobs/frontdesk-service/plugins/release"
+	"github.com/browser-use/factory/jobs/frontdesk-service/plugins/slack"
+)
+
+const configUsage = `usage: config set <key=value | key:=json>... | config unset <key>... | config secret <name> | config check
+  set     sets fields of factory.config, such as release.deploy.command=./deploy.sh or
+          health.watch_minutes:=30; each call must leave the file valid, so set a section in one call
+  unset   removes fields or whole sections
+  secret  stores the secret on stdin in a file only you can read and prints its path, for a *_file field
+  check   checks every configured connection and prints the fix for each problem`
+
+// configCommand is the setup wizard's tool: it edits factory.config one checked step at a time
+// and verifies each connection it names. Every step can be run again.
+func configCommand(home string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var err error
+	switch {
+	case len(args) > 1 && args[0] == "set":
+		err = factoryconfig.Set(home, args[1:])
+	case len(args) > 1 && args[0] == "unset":
+		err = factoryconfig.Unset(home, args[1:])
+	case len(args) == 2 && args[0] == "secret":
+		var path string
+		if path, err = factoryconfig.WriteSecret(home, args[1], stdin); err == nil {
+			_, _ = fmt.Fprintln(stdout, path)
+		}
+	case len(args) == 1 && args[0] == "check":
+		if configCheck(ctx, home, stdout) > 0 {
+			return 1
+		}
+		return 0
+	default:
+		_, _ = fmt.Fprintln(stderr, configUsage)
+		return 1
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// configCheck prints an ok line for each working connection and a FIX line, with what to do, for
+// each problem, as quickstart.sh check does; it returns the number of problems.
+func configCheck(ctx context.Context, home string, out io.Writer) (problems int) {
+	ok := func(what string) { _, _ = fmt.Fprintf(out, "  ok    %s\n", what) }
+	fix := func(what, how string) {
+		_, _ = fmt.Fprintf(out, "  FIX   %s\n        %s\n", what, how)
+		problems++
+	}
+	cfg, err := factoryconfig.Load(home)
+	if err != nil {
+		fix(err.Error(), "correct it with frontdesk-service config set or unset")
+		return problems
+	}
+	if cfg.Release == nil && cfg.Health == nil && cfg.Slack == nil {
+		_, _ = fmt.Fprintln(out, "Nothing configured: releases, health and Slack are off.")
+		return 0
+	}
+	if cfg.Release != nil || cfg.Health != nil {
+		_, _ = fmt.Fprintln(out, "Releases and health")
+		var log bytes.Buffer
+		r, err := release.NewRunner(home, &log)
+		if err == nil {
+			err = r.Check(ctx)
+		}
+		for line := range strings.Lines(log.String()) {
+			_, text, _ := strings.Cut(strings.TrimSpace(line), " ") // without the log time
+			ok(text)
+		}
+		if err != nil {
+			fix(err.Error(), "set the missing or wrong fields with frontdesk-service config set")
+		}
+	}
+	if cfg.Slack != nil {
+		_, _ = fmt.Fprintln(out, "Slack")
+		slackCheck(ctx, home, *cfg.Slack, ok, fix)
+	}
+	if problems == 0 {
+		_, _ = fmt.Fprintln(out, "All set.")
+	}
+	return problems
+}
+
+func slackCheck(ctx context.Context, home string, s factoryconfig.Slack, ok func(string), fix func(string, string)) {
+	token, err := s.Token()
+	if err != nil {
+		fix(err.Error(), "printf '%s\\n' '<bot token>' | frontdesk-service config secret slack-bot, then frontdesk-service config set slack.token_file=<the path it printed>")
+		return
+	}
+	slack.UseToken(slackAPI, token)
+	id, err := ownSlackIdentity(ctx, filepath.Join(slackStateDir(home), "own-app.json"), token)
+	if id.User == "" {
+		fix(fmt.Sprintf("Slack: %v", err), "use the app's Bot User OAuth Token (xoxb-...) from its OAuth & Permissions page")
+		return
+	}
+	ok(fmt.Sprintf("Slack bot %s in %s.slack.com", id.User, id.Workspace))
+	reader := (slack.Config{ReadAPI: slackAPI}).NewReader().WithCancelableWait()
+	names := make([]string, 0, len(s.Channels))
+	for name := range s.Channels {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		channel := s.Channels[name]
+		answer, err := reader.Call(ctx, "conversations.info", url.Values{"channel": {channel}})
+		info, _ := answer["channel"].(map[string]any)
+		switch {
+		case err != nil:
+			fix(fmt.Sprintf("channel %s (%s): %v", name, channel, err), "check the channel id, and that the app has channels:read and groups:read")
+		case info["is_member"] != true:
+			fix(fmt.Sprintf("channel %s (%s): the bot is not in it", name, channel), "in Slack, type /invite @"+id.User+" in that channel (or add the app from its details)")
+		default:
+			ok(fmt.Sprintf("channel %s: #%s", name, jstr(info, "name")))
+		}
+	}
+}

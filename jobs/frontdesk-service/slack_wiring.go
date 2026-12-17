@@ -91,7 +91,7 @@ func useOwnSlackApp(cfg *slack.Config, home string) error {
 	if cfg.BotUser != "" && cfg.BotID != "" && cfg.Workspace != "" && ourSlackTeam != "" {
 		return nil
 	}
-	id, err := ownSlackIdentity(filepath.Join(slackStateDir(home), "own-app.json"), token)
+	id, err := ownSlackIdentity(context.Background(), filepath.Join(slackStateDir(home), "own-app.json"), token)
 	if id.User == "" {
 		return err
 	}
@@ -121,7 +121,7 @@ type slackIdentity struct {
 	Workspace string `json:"workspace"`
 }
 
-func ownSlackIdentity(path, token string) (slackIdentity, error) {
+func ownSlackIdentity(ctx context.Context, path, token string) (slackIdentity, error) {
 	sum := sha256.Sum256([]byte(token))
 	key := hex.EncodeToString(sum[:])
 	var id slackIdentity
@@ -131,7 +131,7 @@ func ownSlackIdentity(path, token string) (slackIdentity, error) {
 			return id, nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	answer, err := (slack.Config{ReadAPI: slackAPI}).NewReader().WithCancelableWait().Call(ctx, "auth.test", nil)
 	if err != nil {

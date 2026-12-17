@@ -6,6 +6,7 @@
 #   quickstart.sh start <email>    start the Gate, Front desk and the web app as services, with <email> as the admin
 #   quickstart.sh agent            start the Front desk agent (Claude Code) that people talk to
 #   quickstart.sh link <email>     print a one-time sign-in link for <email>
+#   quickstart.sh config ...       set up releases, health and Slack in factory.config, and check them
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
@@ -361,5 +362,6 @@ signin) shift && cmd_signin "$@" ;;
 start) shift && cmd_start "$@" ;;
 link) shift && cmd_link "$@" ;;
 agent) cmd_agent ;;
-*) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' && exit 2 ;;
+config) shift && exec "$root/dist/frontdesk-service" config "$@" ;;
+*) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' && exit 2 ;;
 esac
