@@ -3,6 +3,7 @@ package release
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -315,5 +316,25 @@ func TestNoRollbackAfterAFailedDeploy(t *testing.T) {
 	}
 	if err := r.Rollback(context.Background()); err == nil || !strings.Contains(err.Error(), "check what is live") {
 		t.Errorf("rolled back after a failed deploy: %v", err)
+	}
+}
+
+func TestCheckShowsTheHooks(t *testing.T) {
+	srv := httptest.NewServer(&health{})
+	defer srv.Close()
+	r, out := runner(t, srv.URL, "", "", nil)
+	r.Config.Release.Deploy = factoryconfig.Hook{Workflow: "deploy.yml"}
+	r.Config.Release.Rollback = &factoryconfig.Hook{Command: "./rollback.sh"}
+	if err := r.Check(context.Background()); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"deploy: workflow deploy.yml in acme/shop on main", "rollback: ./rollback.sh (automatic: true)"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	r.Signal, r.signalErr = nil, errors.New("datadog keys unreadable")
+	if err := r.Check(context.Background()); err == nil || !strings.Contains(err.Error(), "keys unreadable") {
+		t.Errorf("check passed without its signal: %v", err)
 	}
 }

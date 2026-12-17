@@ -85,6 +85,45 @@ func TestToken(t *testing.T) {
 	}
 }
 
+func TestParseWorkflowAndDatadog(t *testing.T) {
+	c, err := Parse([]byte(`{
+  "release": {"repo": "acme/shop", "branch": "main",
+    "deploy": {"workflow": "deploy.yml", "inputs": {"ref": "$SHA"}},
+    "rollback": {"workflow": "deploy.yml", "inputs": {"ref": "$PREVIOUS_SHA"}}},
+  "health": {"datadog": {"site": "us5.datadoghq.com", "api_key_file": "~/dd-api", "app_key_file": "~/dd-app",
+    "requests": "sum:trace.http.request.hits{service:shop}.as_count()", "errors": "sum:trace.http.request.errors{service:shop}.as_count()"}}
+}`), "/home/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Health.Datadog.APIKeyFile != "/home/me/dd-api" || c.Release.Deploy.Inputs["ref"] != "$SHA" {
+		t.Errorf("parsed %+v %+v", c.Health.Datadog, c.Release.Deploy)
+	}
+	for name, raw := range map[string]string{
+		"command and workflow": `{"release": {"repo": "a/b", "branch": "main", "deploy": {"command": "x", "workflow": "d.yml"}}}`,
+		"workflow, no repo":    `{"release": {"branch": "main", "deploy": {"workflow": "d.yml"}}}`,
+		"workflow, no branch":  `{"release": {"repo": "a/b", "deploy": {"workflow": "d.yml"}}}`,
+		"branch with ..":       `{"release": {"repo": "a/b", "branch": "release..prod", "deploy": {"command": "x"}}}`,
+		"branch ending .lock":  `{"release": {"repo": "a/b", "branch": "main.lock", "deploy": {"command": "x"}}}`,
+		"hidden component":     `{"release": {"repo": "a/b", "branch": "_release/.hidden", "deploy": {"command": "x"}}}`,
+		"inner .lock":          `{"release": {"repo": "a/b", "branch": "_release/foo.lock/bar", "deploy": {"command": "x"}}}`,
+		"workflow path":        `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": "../d.yml"}}}`,
+		"workflow dot-dot":     `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": ".."}}}`,
+		"workflow blank":       `{"release": {"repo": "a/b", "branch": "main", "deploy": {"workflow": " "}}}`,
+		"blank branch":         `{"release": {"repo": "a/b", "branch": " ", "deploy": {"command": "x"}}}`,
+		"branch with a CR":     "{\"release\": {\"repo\": \"a/b\", \"branch\": \"main\\rx\", \"deploy\": {\"command\": \"x\"}}}",
+		"inputs on a command":  `{"release": {"deploy": {"command": "x", "inputs": {"a": "b"}}}}`,
+		"url and datadog":      `{"health": {"url": "https://x", "datadog": {"site": "datadoghq.com", "api_key_file": "a", "app_key_file": "b", "requests": "r", "errors": "e"}}}`,
+		"neither":              `{"health": {"watch_minutes": 5}}`,
+		"not a datadog site":   `{"health": {"datadog": {"site": "evil.example.com", "api_key_file": "a", "app_key_file": "b", "requests": "r", "errors": "e"}}}`,
+		"no errors query":      `{"health": {"datadog": {"site": "datadoghq.eu", "api_key_file": "a", "app_key_file": "b", "requests": "r"}}}`,
+	} {
+		if _, err := Parse([]byte(raw), "/h"); err == nil {
+			t.Errorf("%s: accepted %s", name, raw)
+		}
+	}
+}
+
 func TestLoadRefusesAConfigOthersCanWrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "factory.config")
 	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {

@@ -20,8 +20,12 @@ import (
 )
 
 var (
-	channelID = regexp.MustCompile(`^[CG][A-Z0-9]{6,}$`)
-	repoName  = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	channelID   = regexp.MustCompile(`^[CG][A-Z0-9]{6,}$`)
+	datadogSite = regexp.MustCompile(`^([a-z0-9]+\.)?(datadoghq\.(com|eu)|ddog-gov\.com)$`)
+	repoName    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	branchName  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]*$`)
+	// workflowFile starts with a letter or digit, so neither a flag nor . or ..
+	workflowFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$`)
 )
 
 // Config is the whole file. Every section is optional; a missing one turns its feature off.
@@ -41,15 +45,30 @@ type Release struct {
 	AutoRollback *bool `json:"auto_rollback,omitempty"`
 }
 
-// Hook is a shell command. It runs with SHA (and, for a rollback, PREVIOUS_SHA) in its environment.
+// Hook is either a shell command, run with SHA (and PREVIOUS_SHA) in its environment, or a GitHub
+// Actions workflow in release.repo, dispatched on release.branch with inputs in which $SHA and
+// $PREVIOUS_SHA are replaced; the hook succeeds when that run does.
 type Hook struct {
-	Command string `json:"command"`
+	Command  string            `json:"command,omitempty"`
+	Workflow string            `json:"workflow,omitempty"`
+	Inputs   map[string]string `json:"inputs,omitempty"`
 }
 
-// Health says where the release watcher reads production health. URL is the default signal.
+// Health says where the release watcher reads production health: a URL it probes, or one adapter.
 type Health struct {
-	URL          string `json:"url,omitempty"`
-	WatchMinutes int    `json:"watch_minutes,omitempty"`
+	URL          string   `json:"url,omitempty"`
+	Datadog      *Datadog `json:"datadog,omitempty"`
+	WatchMinutes int      `json:"watch_minutes,omitempty"`
+}
+
+// Datadog reads health from three metric queries in the install's own Datadog account.
+type Datadog struct {
+	Site       string `json:"site"` // datadoghq.com, us5.datadoghq.com, datadoghq.eu, ...
+	APIKeyFile string `json:"api_key_file"`
+	AppKeyFile string `json:"app_key_file"`
+	Requests   string `json:"requests"`       // a count of requests, e.g. sum:trace.http.request.hits{service:shop}.as_count()
+	Errors     string `json:"errors"`         // a count of failed requests, e.g. sum:trace.http.request.errors{service:shop}.as_count()
+	LatencyP95 string `json:"latency_p95_ms"` // p95 latency in milliseconds, e.g. p95:trace.http.request{service:shop} * 1000; optional
 }
 
 // Slack is the install's own Slack app: its bot token's file and the channel ids it posts to, by purpose.
@@ -109,23 +128,39 @@ func Parse(raw []byte, home string) (Config, error) {
 
 func (c *Config) check(home string) error {
 	if r := c.Release; r != nil {
-		if !repoName.MatchString(r.Repo) || r.Branch == "" {
+		if !repoName.MatchString(r.Repo) || !validBranch(r.Branch) {
 			return errors.New("release needs repo (owner/name) and branch")
 		}
-		if strings.TrimSpace(r.Deploy.Command) == "" {
-			return errors.New("release.deploy.command is required")
+		if err := r.Deploy.check("deploy"); err != nil {
+			return err
 		}
-		if r.Rollback != nil && strings.TrimSpace(r.Rollback.Command) == "" {
-			return errors.New("release.rollback.command is empty")
+		if r.Rollback != nil {
+			if err := r.Rollback.check("rollback"); err != nil {
+				return err
+			}
 		}
 		if r.AutoRollback != nil && *r.AutoRollback && r.Rollback == nil {
 			return errors.New("release.auto_rollback needs release.rollback")
 		}
 	}
 	if h := c.Health; h != nil {
-		u, err := url.Parse(h.URL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			return errors.New("health.url must be an http(s) URL")
+		if (h.URL == "") == (h.Datadog == nil) {
+			return errors.New("health needs exactly one of url and datadog")
+		}
+		if h.URL != "" {
+			u, err := url.Parse(h.URL)
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+				return errors.New("health.url must be an http(s) URL")
+			}
+		}
+		if d := h.Datadog; d != nil {
+			if !datadogSite.MatchString(d.Site) {
+				return errors.New("health.datadog.site must be a Datadog site such as datadoghq.com or us5.datadoghq.com")
+			}
+			if d.APIKeyFile == "" || d.AppKeyFile == "" || d.Requests == "" || d.Errors == "" {
+				return errors.New("health.datadog needs api_key_file, app_key_file, requests and errors")
+			}
+			d.APIKeyFile, d.AppKeyFile = expandHome(d.APIKeyFile, home), expandHome(d.AppKeyFile, home)
 		}
 		if h.WatchMinutes != 0 && h.WatchMinutes < 15 {
 			return errors.New("health.watch_minutes must be at least 15 (three 5-minute windows confirm a regression)")
@@ -145,6 +180,18 @@ func (c *Config) check(home string) error {
 	return nil
 }
 
+func (h Hook) check(name string) error {
+	switch {
+	case (strings.TrimSpace(h.Command) == "") == (h.Workflow == ""):
+		return fmt.Errorf("release.%s needs exactly one of command and workflow", name)
+	case h.Workflow == "" && len(h.Inputs) > 0:
+		return fmt.Errorf("release.%s.inputs go with a workflow", name)
+	case h.Workflow != "" && !workflowFile.MatchString(h.Workflow):
+		return fmt.Errorf("release.%s.workflow is a file name in .github/workflows, such as deploy.yml", name)
+	}
+	return nil
+}
+
 // AutoRollbackOn reports whether a confirmed regression runs the rollback hook without a person.
 func (r Release) AutoRollbackOn() bool {
 	return r.Rollback != nil && (r.AutoRollback == nil || *r.AutoRollback)
@@ -152,25 +199,34 @@ func (r Release) AutoRollbackOn() bool {
 
 // Token reads the Slack bot token from its file, which must be private to the install's user.
 func (s Slack) Token() (string, error) {
-	info, err := os.Stat(s.TokenFile)
+	token, err := Secret(s.TokenFile)
 	if err != nil {
 		return "", fmt.Errorf("slack token: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("slack token: %s is not a regular file", s.TokenFile)
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("slack token: %s must be readable only by its owner (chmod 600)", s.TokenFile)
-	}
-	raw, err := os.ReadFile(s.TokenFile)
-	if err != nil {
-		return "", fmt.Errorf("slack token: %w", err)
-	}
-	token := strings.TrimSpace(string(raw))
-	if token == "" {
-		return "", fmt.Errorf("slack token: %s is empty", s.TokenFile)
 	}
 	return token, nil
+}
+
+// Secret reads a secret from a file that only its owner can read.
+func Secret(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not a regular file", path)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("%s must be readable only by its owner (chmod 600)", path)
+	}
+	raw, err := os.ReadFile(path) //nolint:gosec // a secret file the install's own config names
+	if err != nil {
+		return "", err
+	}
+	value := strings.TrimSpace(string(raw))
+	if value == "" {
+		return "", fmt.Errorf("%s is empty", path)
+	}
+	return value, nil
 }
 
 func expandHome(p, home string) string {
@@ -181,4 +237,18 @@ func expandHome(p, home string) string {
 		return filepath.Join(home, rest)
 	}
 	return p
+}
+
+// validBranch keeps to plain git branch names: safe characters, and no empty component, no
+// component starting with "." or ending in ".lock", no ".." and no trailing ".".
+func validBranch(b string) bool {
+	if !branchName.MatchString(b) || strings.Contains(b, "..") || strings.HasSuffix(b, ".") {
+		return false
+	}
+	for part := range strings.SplitSeq(b, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
 }

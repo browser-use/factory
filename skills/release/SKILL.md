@@ -19,7 +19,7 @@ The factory does not own the deploy. `factory.config` (`~/.config/factory/factor
 3. Post one approval card (skill `cards`): the SHA, what changed since the last release (`git log --oneline <last healthy>..<sha>`, the last healthy SHA is in `~/.local/state/factory/releases.jsonl`), and the undo ("automatic rollback to <last healthy SHA>", or "no rollback: a person rolls back"). Never paste the hook commands into a card. Wait for the approval; spend it when you act.
 
 ## Ship and watch
-Run `frontdesk-service release deploy <sha>` as a background command and wait for it to exit. It samples a baseline, runs the deploy hook (with `SHA` and `PREVIOUS_SHA` in its environment), then watches health for `health.watch_minutes` (skill `release-watch`). Its exit code is the result:
+Run `frontdesk-service release deploy <sha>` as a background command and wait for it to exit. It samples a baseline, runs the deploy hook (a command with `SHA` and `PREVIOUS_SHA` in its environment, or a GitHub Actions workflow it dispatches and follows), then watches health for `health.watch_minutes` (skill `release-watch`). Its exit code is the result:
 
 | Exit | Meaning | Do |
 |---|---|---|

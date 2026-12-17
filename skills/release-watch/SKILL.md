@@ -12,7 +12,8 @@ connectors: []
 ## The signal
 - Every signal returns one shape for a window: error rate (failed share, 0-1), p95 latency, and volume.
 - Releases need a `health` section; without one `release check` and `release deploy` refuse. The usual signal is `health.url`: a GET every 30 seconds; a network error, a timeout (10 s) or a status outside 2xx is a failure. It measures availability and the health endpoint's own latency, not real traffic, so volume is the probe count.
-- More signals (Datadog, Grafana, CloudWatch, Sentry) are adapters behind the same `Signal` interface, one small file each, added when an install needs one.
+- `health.datadog` reads metric queries from the install's Datadog account over each window: requests and errors (required, summed) and p95 latency (optional, the largest point), after waiting out a 2-minute ingestion delay, so each judged window is complete. Windows follow each other with no gap, starting afresh after the deploy. A window whose requests query has no data is no evidence, so the watch stops there for a person (exit 1); an errors query with no points counts as zero errors, which is how Datadog reports a count with no events. `release check` runs both queries over the last week and says if the errors query never found anything.
+- More signals (Grafana, CloudWatch, Sentry) are adapters behind the same `Signal` interface, one small file each (`datadog.go` is the model), added when an install needs one.
 
 ## The judgement
 - Baseline: one 5-minute window sampled right before the deploy hook runs.

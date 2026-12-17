@@ -63,10 +63,14 @@ type Runner struct {
 	Config  factoryconfig.Config
 	Signal  Signal
 	History string // the history file
+	GH      string // the gh CLI that dispatches workflow hooks; "gh" when empty
 	Window  time.Duration
 	Watch   time.Duration
 	Out     io.Writer
 	Now     func() time.Time
+	// signalErr is why the health signal could not be set up; only what needs health fails on it,
+	// so a person can still roll back.
+	signalErr error
 }
 
 // NewRunner builds a runner from factory.config in home.
@@ -79,6 +83,11 @@ func NewRunner(home string, out io.Writer) (*Runner, error) {
 		Window: 5 * time.Minute, Watch: 30 * time.Minute, Out: out, Now: time.Now}
 	if cfg.Health != nil {
 		r.Signal = URLSignal{URL: cfg.Health.URL}
+		if cfg.Health.Datadog != nil {
+			if r.Signal, r.signalErr = NewDatadogSignal(*cfg.Health.Datadog); r.signalErr != nil {
+				r.Signal = nil
+			}
+		}
 		if cfg.Health.WatchMinutes > 0 {
 			r.Watch = time.Duration(cfg.Health.WatchMinutes) * time.Minute
 		}
@@ -94,6 +103,9 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 	}
 	if !shaPattern.MatchString(sha) {
 		return ExitError, fmt.Errorf("%q is not a commit SHA (7-40 lowercase hex)", sha)
+	}
+	if r.signalErr != nil {
+		return ExitError, r.signalErr
 	}
 	if r.Signal == nil {
 		return ExitError, errors.New("factory.config has no health section: nothing to watch the release with")
@@ -120,6 +132,9 @@ func (r *Runner) Deploy(ctx context.Context, sha string) (int, error) {
 		}
 	}
 	recent := healthy[max(0, len(healthy)-pastDeploys):]
+	if s, ok := r.Signal.(interface{ Restart() }); ok {
+		s.Restart() // the first window starts after the deploy, not where the baseline ended
+	}
 	windows := int((r.Watch + r.Window - 1) / r.Window) // whole windows covering the whole watch
 	for range max(confirmAfter, windows) {              // never too few to confirm a regression
 		w, err := r.Signal.Sample(ctx, r.Window)
@@ -201,24 +216,45 @@ func (r *Runner) Check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.say("deploy: %s", rel.Deploy.Command)
+	r.say("deploy: %s", hookText(rel.Deploy, rel))
 	if rel.Rollback != nil {
-		r.say("rollback: %s (automatic: %t)", rel.Rollback.Command, rel.AutoRollbackOn())
+		r.say("rollback: %s (automatic: %t)", hookText(*rel.Rollback, rel), rel.AutoRollbackOn())
 	} else {
 		r.say("rollback: none (a regression is left to a person)")
 	}
+	if r.signalErr != nil {
+		return r.signalErr
+	}
 	if r.Signal == nil {
 		return errors.New("factory.config has no health section")
+	}
+	if v, ok := r.Signal.(interface {
+		Verify(context.Context) (string, error)
+	}); ok {
+		note, err := v.Verify(ctx)
+		if err != nil {
+			return err
+		}
+		if note != "" {
+			r.say("note: %s", note)
+		}
 	}
 	s, err := r.Signal.Sample(ctx, 0)
 	if err != nil {
 		return err
 	}
 	r.say("health now: %s", describe(s))
-	if s.ErrorRate > 0 {
+	if _, probe := r.Signal.(URLSignal); probe && s.ErrorRate > 0 {
 		return errors.New("the health URL did not answer 2xx")
 	}
 	return nil
+}
+
+func hookText(h factoryconfig.Hook, rel factoryconfig.Release) string {
+	if h.Workflow != "" {
+		return fmt.Sprintf("workflow %s in %s on %s", h.Workflow, rel.Repo, rel.Branch)
+	}
+	return h.Command
 }
 
 func (r *Runner) release() (factoryconfig.Release, error) {
@@ -228,8 +264,12 @@ func (r *Runner) release() (factoryconfig.Release, error) {
 	return *r.Config.Release, nil
 }
 
-// run runs a hook in sh, with the revisions in its environment rather than in its text.
+// run runs a hook: a command in sh, with the revisions in its environment rather than in its text,
+// or a GitHub Actions workflow it dispatches and follows to the end.
 func (r *Runner) run(ctx context.Context, hook factoryconfig.Hook, sha, previous string) error {
+	if hook.Workflow != "" {
+		return r.dispatch(ctx, hook, sha, previous)
+	}
 	cmd := exec.CommandContext(ctx, "sh", "-c", hook.Command) //nolint:gosec // the hook is the install's own command from its own factory.config
 	cmd.Env = append(os.Environ(), "SHA="+sha, "PREVIOUS_SHA="+previous)
 	cmd.Stdout, cmd.Stderr = r.Out, r.Out

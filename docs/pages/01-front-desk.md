@@ -29,7 +29,7 @@ go run ./cmd/frontdesk-service serve
 | `exevms` | Lists task VMs, watches their load, cleans up finished ones | `FRONTDESK_VM_*` |
 | `alerts` | Raises alerts and closes each only when its check passes | Nothing: built in |
 | `usage` | Records LLM tokens and estimated spend | Nothing: built in |
-| `release` | Runs your deploy and rollback hooks and watches health after each release | `release` (`repo`, `branch`, `deploy`) and `health` in `factory.config`; every field is in the [install guide](https://github.com/browser-use/factory/blob/main/skills/factory/references/install.md) |
+| `release` | Runs your deploy and rollback hooks (a command or a GitHub Actions workflow) and watches health (a URL or Datadog) after each release | `release` (`repo`, `branch`, `deploy`) and `health` in `factory.config`; every field is in the [install guide](https://github.com/browser-use/factory/blob/main/skills/factory/references/install.md) |
 
 Every setting is in the [service README](https://github.com/browser-use/factory/blob/main/jobs/frontdesk-service/README.md).
 
