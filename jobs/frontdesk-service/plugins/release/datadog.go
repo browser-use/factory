@@ -85,9 +85,12 @@ func (d *DatadogSignal) Sample(ctx context.Context, window time.Duration) (Sampl
 		s.ErrorRate = min(1, errs/requests)
 	}
 	if d.Config.LatencyP95 != "" {
-		ms, _, err := d.query(ctx, d.Config.LatencyP95, from, to, maximum)
+		ms, points, err := d.query(ctx, d.Config.LatencyP95, from, to, maximum)
 		if err != nil {
 			return Sample{}, err
+		}
+		if points == 0 { // requests came in, so a latency query without data is broken, not fast
+			return Sample{}, errors.New("datadog: the latency_p95_ms query returned no data while requests did; check the query")
 		}
 		s.LatencyP95 = time.Duration(ms * float64(time.Millisecond))
 	}
@@ -103,8 +106,10 @@ func maximum(acc, v float64) float64 { return max(acc, v) }
 func (d *DatadogSignal) Verify(ctx context.Context) (string, error) {
 	to := time.Now().Add(-d.Lag)
 	from := to.Add(-7 * 24 * time.Hour)
-	if _, points, err := d.query(ctx, d.Config.Requests, from, to, sum); err != nil || points == 0 {
-		return "", errors.Join(errors.New("datadog: the requests query found no data in the last week"), err)
+	if _, points, err := d.query(ctx, d.Config.Requests, from, to, sum); err != nil {
+		return "", err
+	} else if points == 0 {
+		return "", errors.New("datadog: the requests query found no data in the last week")
 	}
 	if _, points, err := d.query(ctx, d.Config.Errors, from, to, sum); err != nil {
 		return "", err

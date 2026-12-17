@@ -94,6 +94,10 @@ func TestDatadogMissingData(t *testing.T) {
 	if note, err := d.Verify(context.Background()); err != nil || !strings.Contains(note, "no errors in the last week") {
 		t.Errorf("verify: %q %v", note, err)
 	}
+	d.Config.LatencyP95 = "l" // answered with a null point only, like the errors query
+	if _, err := d.Sample(context.Background(), time.Minute); err == nil || !strings.Contains(err.Error(), "latency_p95_ms") {
+		t.Errorf("latency without data: %v", err)
+	}
 }
 
 // Back-to-back windows are contiguous; a window after a pause (a deploy) starts fresh.
